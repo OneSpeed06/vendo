@@ -26,6 +26,7 @@
     navOpen: false,
     productPrefill: '',
     refillAll: false,
+    bellOpen: false,
     mapMode: 'view',   // 'view' | 'move' | 'add'
     draft: null,       // {x, y} voor een nieuwe automaat
   };
@@ -92,6 +93,31 @@
     };
   }
 
+  // ---------- Meldingen voor de vulploeg (belletje rechtsboven) ----------
+  function bellButton(u) {
+    const list = S().notifications.filter((n) => n.userId === u.id);
+    const unread = list.filter((n) => !n.read).length;
+    return `<div class="relative">
+      <button onclick="Dash.toggleBell()" class="btn-ghost relative h-9 w-9" aria-label="Meldingen${unread ? ` (${unread} nieuw)` : ''}" aria-expanded="${ui.bellOpen}">
+        <i class="fa-regular fa-bell"></i>
+        ${unread ? `<span class="absolute -right-1 -top-1 min-w-[18px] rounded-full bg-brand-500 px-1 text-center text-[10px] font-bold leading-[18px] text-white">${unread}</span>` : ''}
+      </button>
+      ${ui.bellOpen ? `<div class="pop absolute right-0 top-11 z-40 w-[min(380px,90vw)] overflow-hidden rounded-2xl border border-line bg-card shadow-2xl">
+        <div class="flex items-center justify-between border-b border-line px-4 py-3">
+          <p class="text-sm font-extrabold">Meldingen</p>
+          ${U.sysSupported() ? `<button onclick="Dash.toggleSysNotify()" class="text-[11px] font-semibold ${U.sysEnabled() ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted hover:text-ink'}"><i class="fa-solid fa-desktop mr-1"></i>Op dit toestel: ${U.sysEnabled() ? 'aan' : 'uit'}</button>` : ''}
+        </div>
+        <div class="max-h-[60vh] divide-y divide-line overflow-y-auto">
+          ${list.length ? list.slice(0, 25).map((n) => `
+            <button onclick="Dash.openNotification('${n.id}')" class="flex w-full gap-3 px-4 py-3 text-left hover:bg-sub ${n.read ? '' : 'bg-brand-500/5'}">
+              <span>${n.icon}</span>
+              <span class="min-w-0"><span class="block text-xs ${n.read ? '' : 'font-semibold'}">${esc(n.text)}</span><span class="block text-[10px] text-muted">${timeAgo(n.createdAt)}</span></span>
+            </button>`).join('') : '<p class="px-4 py-6 text-center text-xs text-muted">Nog geen meldingen. Je krijgt hier bericht als een vak bijna leeg of uitverkocht is.</p>'}
+        </div>
+      </div>` : ''}
+    </div>`;
+  }
+
   function renderShell() {
     const u = user();
     const c = counts();
@@ -131,6 +157,7 @@
                 <option value="all">Alle campussen</option>
                 ${S().campuses.map((cp) => `<option value="${cp.id}" ${ui.campus === cp.id ? 'selected' : ''}>${esc(cp.name)}</option>`).join('')}
               </select>`}
+              ${bellButton(u)}
               <button onclick="Dash.toggleTheme()" class="btn-ghost h-9 w-9" aria-label="Wissel thema"><i class="fa-solid fa-circle-half-stroke text-amber-500"></i></button>
               <div class="hidden items-center gap-2 rounded-xl border border-line bg-card py-1 pl-1 pr-2 sm:flex">
                 <div class="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-brand-500 to-amber-500 text-[11px] font-extrabold text-white">${esc(u.name.split(' ').map((w) => w[0]).join('').slice(0, 2))}</div>
@@ -701,8 +728,11 @@
   // =====================================================================
   const PAGE_RENDER = { overzicht: pageOverview, automaten: pageMachines, bijvullen: pageRefill, meldingen: pageReports, reservaties: pageReservations, ideeen: pageIdeas, producten: pageProducts, kaart: pageMap };
 
+  const watchNotifications = U.createNotificationWatcher();
+
   function render() {
     const u = user();
+    watchNotifications(u && u.id);
     if (!u) { ui.drawer = null; renderDrawer(); renderLogin(); return; }
     // focus/cursor bewaren als een invoerveld actief is
     const act = document.activeElement; const id = act && act.id; const pos = act && act.selectionStart;
@@ -720,8 +750,13 @@
     const p = location.hash.slice(1);
     if (PAGES.some((x) => x.id === p)) { ui.page = p; ui.navOpen = false; render(); window.scrollTo(0, 0); }
   });
+  // belletje sluiten bij een klik ernaast
+  document.addEventListener('click', (e) => {
+    if (ui.bellOpen && !e.target.closest('[aria-label^="Meldingen"]') && !e.target.closest('.pop.absolute')) { ui.bellOpen = false; render(); }
+  });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    if (ui.bellOpen) { ui.bellOpen = false; render(); return; }
     if (document.getElementById('exportModal')) closeExport(); else if (ui.drawer) closeMachine();
   });
 
@@ -734,6 +769,22 @@
     logout() { V.auth.logout('dashboard'); },
     toggleNav() { ui.navOpen = !ui.navOpen; render(); },
     toggleTheme() { U.toggleTheme(THEME_KEY); },
+    toggleBell() {
+      ui.bellOpen = !ui.bellOpen;
+      if (ui.bellOpen) V.actions.markNotificationsRead(user().id); // zet alles op gelezen en tekent opnieuw
+      render();
+    },
+    openNotification(id) {
+      const n = S().notifications.find((x) => x.id === id);
+      ui.bellOpen = false; render();
+      if (n && n.machineId && V.get.machine(n.machineId) && !V.get.machine(n.machineId).removed) openMachine(n.machineId);
+    },
+    async toggleSysNotify() {
+      if (U.sysEnabled()) { U.disableSystemNotifications(); U.toast('Meldingen op dit toestel uit', 'info'); render(); return; }
+      const r = await U.enableSystemNotifications();
+      U.toast(r.ok ? 'Meldingen op dit toestel aan' : r.error, r.ok ? 'ok' : 'error');
+      render();
+    },
     setCampus(c) { ui.campus = c; render(); },
     setMachineStatus(s) { ui.machineStatus = s; render(); },
     searchMachines(q) { ui.machineSearch = q; render(); },

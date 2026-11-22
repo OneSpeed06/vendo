@@ -58,9 +58,11 @@ Zet de map online, bijvoorbeeld met GitHub Pages (Settings → Pages → branch 
 - **Storing melden** met type probleem en een toelichting.
 - **Product voorstellen** en **stemmen** op ideeën. Bestaat een idee al, dan wordt je stem erbij geteld.
 - **Meldingen** (belletje) wanneer je melding opgelost is, je reservatie verloopt of je idee gepland is.
+- **Favoriet terug op voorraad:** was een favoriet product uitverkocht en wordt het bijgevuld, dan krijg je een melding. Uit te zetten in je profiel. Met **Meldingen op dit toestel** verschijnen ze ook als melding van je browser/gsm zolang de app open staat.
 - Licht/donker thema, installeerbaar als app en de interface blijft ook offline beschikbaar.
 
 **Dashboard (vulploeg)**
+- **Meldingen voor de vulploeg** (belletje rechtsboven): zodra een vak bijna op is (2 stuks of minder, of minder dan 15% bij koffie) of uitverkocht raakt. Klik op een melding om de automaat te openen.
 - Overzicht met kerncijfers, een lijst "actie nodig" (eerst defect, dan gemeld, dan bijna leeg), vulgraad per automaat en recente activiteit.
 - Automaten: filteren en zoeken. Per automaat kan je de status zetten (werkt of defect), de voorraad per vak aanpassen (+/−), een vak of alles bijvullen, het product in een vak wisselen en vakken toevoegen.
 - **Bijvullijst:** de automaten die dringend bijgevuld moeten worden, plus een laadlijst voor de bestelwagen (totaal per product). Je kan die lijst afdrukken.

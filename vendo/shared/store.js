@@ -16,7 +16,7 @@
   'use strict';
 
   const STORAGE_KEY = 'vendo.mvp.data';
-  const DATA_VERSION = 5;
+  const DATA_VERSION = 6;
   const SESSION_KEYS = { app: 'vendo.session.app', dashboard: 'vendo.session.dashboard' };
 
   // ---------- Instellingen ----------
@@ -188,6 +188,14 @@
       { id: 'n1', userId: 'u-lotte', text: 'Je melding over KG.01 (product blijft hangen) is opgelost. Bedankt!', createdAt: now - 22 * hour, read: false, icon: '✅' },
       { id: 'n2', userId: 'u-lotte', text: 'Jouw idee "Nimm2 Lachgummi" staat gepland voor Campus Groenplaats 🎉', createdAt: now - 3 * 24 * hour, read: true, icon: '💡' },
     ];
+    // Startmeldingen voor de vulploeg: vakken die in de demodata al leeg zijn
+    const floorLabel = (mm) => (campuses.find((c) => c.id === mm.campusId)?.floors.find((f) => f.id === mm.floor)?.name) || '';
+    const productName = (id) => products.find((x) => x.id === id)?.name || id;
+    machines.filter((mm) => mm.status !== 'defect').flatMap((mm) => mm.slots.filter((sl) => sl.qty === 0).map((sl) => ({ mm, sl })))
+      .slice(0, 4).forEach(({ mm, sl }, i) => notifications.push({
+        id: 'n-op' + i, userId: 'u-sam', icon: '🔴', kind: 'empty', machineId: mm.id, read: false, createdAt: now - (i + 1) * 47 * min,
+        text: `${productName(sl.productId)} is uitverkocht in ${mm.code} vak ${sl.code} (${floorLabel(mm)}).`,
+      }));
 
     const activity = [
       { ts: now - 40 * min, icon: '⚠️', text: 'Nieuwe melding voor KG.41: koeling defect' },
@@ -272,9 +280,46 @@
     state.activity.unshift({ ts: Date.now(), icon, text });
     state.activity = state.activity.slice(0, 120);
   }
-  function notify(userId, icon, text) {
+  function notify(userId, icon, text, extra = {}) {
     if (!userId) return;
-    state.notifications.unshift({ id: uid('n'), userId, icon, text, createdAt: Date.now(), read: false });
+    state.notifications.unshift({ id: uid('n'), userId, icon, text, createdAt: Date.now(), read: false, ...extra });
+    state.notifications = state.notifications.slice(0, 300);
+  }
+
+  // ---------- Automatische meldingen bij voorraadwijzigingen ----------
+  /** Grens waaronder een vak "bijna leeg" is (min. 2 stuks of 15% van de capaciteit) */
+  function lowLimit(slot) { return Math.max(CONFIG.lowSlotQty, Math.round(slot.capacity * 0.15)); }
+
+  /** Vulploeg verwittigen wanneer een vak onder de grens zakt of leeg raakt (één keer per overgang) */
+  function stockDropped(machine, slot, before) {
+    const after = slot.qty, limit = lowLimit(slot);
+    const p = get.product(slot.productId);
+    const where = `${machine.code} vak ${slot.code} (${get.floorName(machine.campusId, machine.floor)})`;
+    let icon, text, kind;
+    if (before > 0 && after === 0) { icon = '🔴'; kind = 'empty'; text = `${p?.name} is uitverkocht in ${where}.`; }
+    else if (before > limit && after <= limit && after > 0) { icon = '🟡'; kind = 'low'; text = `${p?.name} is bijna op in ${where}: nog ${after} van ${slot.capacity}.`; }
+    else return;
+    state.users.filter((u) => u.role === 'operator').forEach((u) => notify(u.id, icon, text, { kind, machineId: machine.id }));
+    log(icon, text);
+  }
+
+  /** Gebruikers met dit product als favoriet verwittigen wanneer het weer op voorraad is */
+  function stockRestored(machine, slot, before) {
+    if (!(before === 0 && slot.qty > 0) || machine.status === 'defect') return;
+    const p = get.product(slot.productId);
+    if (!p) return;
+    const text = `${p.name} is terug op voorraad in ${machine.code} (${get.floorName(machine.campusId, machine.floor)}, ${machine.location}).`;
+    state.users
+      .filter((u) => u.role !== 'operator' && u.notifyFavorites !== false && (u.favorites || []).includes(p.id))
+      .forEach((u) => notify(u.id, '⭐', text, { kind: 'restock', machineId: machine.id, productId: p.id }));
+  }
+
+  /** Voorraad van een vak wijzigen en de juiste meldingen sturen */
+  function changeQty(machine, slot, newQty, opts = {}) {
+    const before = slot.qty;
+    slot.qty = Math.max(0, Math.min(slot.capacity, Math.round(newQty)));
+    if (slot.qty < before && !opts.silentLow) stockDropped(machine, slot, before);
+    if (slot.qty > before) stockRestored(machine, slot, before);
   }
 
   // ---------- Opzoeken ----------
@@ -474,7 +519,7 @@
     if (enteredCode !== undefined && String(enteredCode).trim() !== r.code) return { ok: false, error: 'Verkeerde code. Probeer opnieuw.' };
     const m = get.machine(r.machineId);
     const slot = m && m.slots.find((s) => s.code === r.slotCode);
-    if (slot) slot.qty = Math.max(0, slot.qty - 1);
+    if (slot) changeQty(m, slot, slot.qty - 1);
     r.status = 'opgehaald'; r.closedAt = Date.now();
     state.salesToday = (state.salesToday || 0) + 1;
     log('✅', `Reservatie ${r.code} opgehaald aan ${m?.code}`);
@@ -515,6 +560,14 @@
     if (i >= 0) u.favorites.splice(i, 1); else u.favorites.push(productId);
     commit();
     return { ok: true, favorite: i < 0 };
+  }
+
+  function setNotifyFavorites(userId, on) {
+    const u = get.user(userId);
+    if (!u) return { ok: false };
+    u.notifyFavorites = !!on;
+    commit();
+    return { ok: true };
   }
 
   function markNotificationsRead(userId) {
@@ -561,7 +614,7 @@
   function setSlotQty(machineId, slotCode, qty) {
     const m = get.machine(machineId); const s = m && m.slots.find((x) => x.code === slotCode);
     if (!s) return { ok: false };
-    s.qty = Math.max(0, Math.min(s.capacity, Math.round(qty)));
+    changeQty(m, s, qty, { silentLow: true });
     commit();
     return { ok: true };
   }
@@ -569,7 +622,7 @@
   function refillSlot(machineId, slotCode) {
     const m = get.machine(machineId); const s = m && m.slots.find((x) => x.code === slotCode);
     if (!s) return { ok: false };
-    s.qty = s.capacity; m.lastRefill = Date.now();
+    changeQty(m, s, s.capacity); m.lastRefill = Date.now();
     log('📦', `${m.code} vak ${s.code} bijgevuld (${get.product(s.productId)?.name})`);
     commit();
     return { ok: true };
@@ -579,7 +632,7 @@
     const m = get.machine(machineId);
     if (!m) return { ok: false };
     const added = m.slots.reduce((a, s) => a + (s.capacity - s.qty), 0);
-    m.slots.forEach((s) => { s.qty = s.capacity; });
+    m.slots.forEach((s) => changeQty(m, s, s.capacity));
     m.lastRefill = Date.now();
     log('📦', `${m.code} volledig bijgevuld (+${added} stuks)`);
     commit();
@@ -696,7 +749,7 @@
     let sold = 0;
     for (let i = 0; i < count && candidates.length; i++) {
       const [m, s] = candidates[Math.floor(Math.random() * candidates.length)];
-      if (available(m, s) > 0) { s.qty--; sold++; }
+      if (available(m, s) > 0) { changeQty(m, s, s.qty - 1); sold++; }
     }
     state.salesToday = (state.salesToday || 0) + sold;
     if (sold) log('🛒', `${sold} verkopen gesimuleerd`);
@@ -754,10 +807,10 @@
     CONFIG, MACHINE_TYPES, CATEGORIES, TAGS, ISSUE_TYPES, REPORT_STATUS, SUGGESTION_STATUS, RESERVATION_STATUS, ROLES,
     get, subscribe, tick,
     util: { euro, esc, norm, timeAgo, clock, dateTime, duration },
-    derive: { freeCancelUntil, isFreeCancel, reservedCount, available, fillPercent, emptySlots, lowSlots, machineState, distance, distanceLabel, matchProduct, matchingSlots, productStats },
+    derive: { lowLimit, freeCancelUntil, isFreeCancel, reservedCount, available, fillPercent, emptySlots, lowSlots, machineState, distance, distanceLabel, matchProduct, matchingSlots, productStats },
     auth: { currentUser, login, logout },
     actions: {
-      reportIssue, reserve, cancelReservation, pickupReservation, addSuggestion, toggleVote, toggleFavorite, markNotificationsRead,
+      reportIssue, reserve, cancelReservation, pickupReservation, addSuggestion, toggleVote, toggleFavorite, setNotifyFavorites, markNotificationsRead,
       setReportStatus, setMachineStatus, setSlotQty, refillSlot, refillMachine, setSlotProduct, addSlot, simulateSales,
       setSuggestionStatus, saveProduct, resetDemo, exportDemoMachines, addMachine, moveMachine, updateMachine, removeMachine,
     },

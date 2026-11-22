@@ -290,7 +290,7 @@
           return `<button onclick="App.setQuery(${esc(JSON.stringify(p.name))})" class="flex shrink-0 items-center gap-2 rounded-xl border border-line bg-card py-1.5 pl-2 pr-2.5 text-left hover:border-brand-500/50">
             <span class="text-lg leading-none">${p.icon}</span>
             <span><span class="block text-[11px] font-bold leading-tight">${esc(p.name.replace(/\s\d+cl$/, ''))}</span>
-            <span class="block text-[10px] font-semibold ${n ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'}">${n ? `${n} beschikbaar` : 'Uitverkocht'}</span></span>
+            <span class="block text-[10px] font-semibold ${n ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'}">${n ? `${n} beschikbaar` : (user().notifyFavorites !== false ? 'Uitverkocht · je krijgt bericht' : 'Uitverkocht')}</span></span>
           </button>`; }).join('')}
       </div>
     </section>`;
@@ -495,6 +495,17 @@
   let installPrompt = null;
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; if (ui.tab === 'profiel') renderTab(); });
 
+  /** Rij met een aan/uit-schakelaar in de instellingen */
+  function switchRow(id, label, on, action) {
+    return `<div class="flex items-center justify-between gap-3 p-3">
+      <span id="${id}Label">${label}</span>
+      <button type="button" role="switch" aria-checked="${on}" aria-labelledby="${id}Label" onclick="${action}"
+        class="relative h-5 w-9 shrink-0 rounded-full transition-colors ${on ? 'bg-emerald-500' : 'bg-line'}">
+        <span class="absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${on ? 'left-[18px]' : 'left-0.5'}"></span>
+      </button>
+    </div>`;
+  }
+
   function renderProfile() {
     const u = user();
     const st = V.get.state();
@@ -540,6 +551,8 @@
           <h3 class="label">Instellingen</h3>
           <div class="card divide-y divide-line text-sm">
             <button onclick="App.openSheet('location')" class="flex w-full items-center justify-between p-3 text-left"><span><i class="fa-solid fa-location-crosshairs mr-2 w-4 text-blue-500"></i>Mijn locatie op de campus</span><i class="fa-solid fa-chevron-right text-xs text-muted"></i></button>
+            ${switchRow('favNotify', '<i class="fa-solid fa-star mr-2 w-4 text-amber-400"></i>Bericht als een favoriet terug op voorraad is', u.notifyFavorites !== false, 'App.toggleFavNotify()')}
+            ${U.sysSupported() ? switchRow('sysNotify', '<i class="fa-solid fa-bell mr-2 w-4 text-brand-500"></i>Meldingen op dit toestel', U.sysEnabled(), 'App.toggleSysNotify()') : ''}
             <button onclick="App.toggleTheme()" class="flex w-full items-center justify-between p-3 text-left"><span><i class="fa-solid fa-circle-half-stroke mr-2 w-4 text-amber-500"></i>Licht / donker thema</span><i class="fa-solid fa-chevron-right text-xs text-muted"></i></button>
             ${standalone ? '' : installPrompt
               ? `<button onclick="App.install()" class="flex w-full items-center justify-between p-3 text-left"><span><i class="fa-solid fa-mobile-screen mr-2 w-4 text-brand-500"></i>Installeer als app</span><i class="fa-solid fa-download text-xs text-brand-500"></i></button>`
@@ -833,8 +846,11 @@
   }
 
   let shellFor = null;
+  const watchNotifications = U.createNotificationWatcher();
+
   function render() {
     const u = user();
+    watchNotifications(u && u.id);
     if (!u) { shellFor = null; ui.sheet = null; renderLogin(); return; }
     if (shellFor !== u.id || !$('#view')) { shellFor = u.id; renderShell(); }
     renderTab();
@@ -842,6 +858,7 @@
 
   function onStoreChange() {
     const u = user();
+    watchNotifications(u && u.id);
     if (!u || shellFor !== u.id) { render(); return; }
     renderTab();
     if (ui.sheet && LIVE_SHEETS.includes(ui.sheet.kind)) {
@@ -906,6 +923,17 @@
       if (!res.ok) return U.toast(res.error, 'error');
       if (!res.fee) U.toast(res.paid ? `Gratis geannuleerd, ${euro(res.refund)} terugbetaald` : 'Gratis geannuleerd');
       else U.toast(res.paid ? `Geannuleerd: ${euro(res.refund)} terugbetaald (${euro(res.fee)} kost)` : `Geannuleerd: ${euro(res.fee)} annulatiekost`);
+    },
+    toggleFavNotify() {
+      const on = user().notifyFavorites === false;
+      V.actions.setNotifyFavorites(user().id, on);
+      U.toast(on ? 'Je krijgt bericht als een favoriet terug op voorraad is' : 'Geen berichten meer over favorieten', 'info');
+    },
+    async toggleSysNotify() {
+      if (U.sysEnabled()) { U.disableSystemNotifications(); U.toast('Meldingen op dit toestel uit', 'info'); renderTab(); return; }
+      const r = await U.enableSystemNotifications();
+      U.toast(r.ok ? 'Meldingen op dit toestel aan' : r.error, r.ok ? 'ok' : 'error');
+      renderTab();
     },
     toggleFav(pid) {
       const r = V.actions.toggleFavorite(user().id, pid);

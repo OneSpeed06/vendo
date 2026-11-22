@@ -34,23 +34,63 @@
     </div>`;
   }
 
-  // ---------- Toast ----------
-  let toastTimer = null;
-  function toast(msg, kind = 'ok') {
-    let el = document.getElementById('vendoToast');
-    if (!el) {
-      el = document.createElement('div');
-      el.id = 'vendoToast';
-      el.setAttribute('role', 'status');
-      el.setAttribute('aria-live', 'polite');
-      el.className = 'fixed left-1/2 top-4 z-[100] -translate-x-1/2 max-w-[92vw]';
-      document.body.appendChild(el);
+  // ---------- Toast (meerdere tegelijk, onder elkaar) ----------
+  function toast(msg, kind = 'ok', opts = {}) {
+    let box = document.getElementById('vendoToast');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'vendoToast';
+      box.setAttribute('role', 'status');
+      box.setAttribute('aria-live', 'polite');
+      box.className = 'pointer-events-none fixed left-1/2 top-4 z-[100] flex w-max max-w-[92vw] -translate-x-1/2 flex-col items-center gap-2';
+      document.body.appendChild(box);
     }
-    const icon = kind === 'error' ? '<i class="fa-solid fa-circle-exclamation text-rose-400"></i>' : kind === 'info' ? '<i class="fa-solid fa-circle-info text-sky-400"></i>' : '<i class="fa-solid fa-circle-check text-emerald-400"></i>';
-    el.innerHTML = `<div class="pop flex items-center gap-2 rounded-full border ${kind === 'error' ? 'border-rose-500/60' : 'border-brand-500/60'} bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-2xl">${icon}<span>${esc(msg)}</span></div>`;
-    el.hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { el.hidden = true; }, 2800);
+    const icon = opts.icon ? `<span class="text-sm leading-none">${esc(opts.icon)}</span>`
+      : kind === 'error' ? '<i class="fa-solid fa-circle-exclamation text-rose-400"></i>'
+      : kind === 'info' ? '<i class="fa-solid fa-circle-info text-sky-400"></i>'
+      : '<i class="fa-solid fa-circle-check text-emerald-400"></i>';
+    const item = document.createElement('div');
+    item.className = `pop flex max-w-full items-center gap-2 rounded-2xl border ${kind === 'error' ? 'border-rose-500/60' : 'border-brand-500/60'} bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-2xl`;
+    item.innerHTML = `${icon}<span>${esc(msg)}</span>`;
+    box.appendChild(item);
+    while (box.children.length > 3) box.firstElementChild.remove();
+    setTimeout(() => item.remove(), opts.duration || 3200);
+  }
+
+  // ---------- Meldingen: pop-up bij nieuwe melding + optioneel systeemmelding ----------
+  const SYS_KEY = 'vendo.sysnotify';
+  const sysSupported = () => 'Notification' in global;
+  function sysEnabled() {
+    try { return sysSupported() && Notification.permission === 'granted' && localStorage.getItem(SYS_KEY) === '1'; } catch (e) { return false; }
+  }
+  async function enableSystemNotifications() {
+    if (!sysSupported()) return { ok: false, error: 'Je browser ondersteunt geen meldingen.' };
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') return { ok: false, error: 'Meldingen zijn geblokkeerd. Sta ze toe in de instellingen van je browser.' };
+    try { localStorage.setItem(SYS_KEY, '1'); } catch (e) { /* noop */ }
+    return { ok: true };
+  }
+  function disableSystemNotifications() { try { localStorage.removeItem(SYS_KEY); } catch (e) { /* noop */ } }
+
+  /**
+   * Geeft een functie terug die je na elke datawijziging oproept met de huidige gebruiker.
+   * Nieuwe, ongelezen meldingen voor die gebruiker verschijnen als pop-up (en als systeemmelding als die aan staat).
+   */
+  function createNotificationWatcher() {
+    let seen = null;
+    return function check(userId) {
+      if (!userId) { seen = null; return; }
+      const list = global.Vendo.get.state().notifications.filter((n) => n.userId === userId);
+      if (!seen || seen.userId !== userId) { seen = { userId, ids: new Set(list.map((n) => n.id)) }; return; }
+      const fresh = list.filter((n) => !seen.ids.has(n.id) && !n.read);
+      list.forEach((n) => seen.ids.add(n.id));
+      fresh.slice(0, 3).reverse().forEach((n, i) => {
+        setTimeout(() => toast(n.text, 'info', { icon: n.icon, duration: 5000 }), 150 + i * 120);
+        if (sysEnabled()) {
+          try { new Notification('Vendo', { body: n.text, tag: n.id, icon: BASE + 'app/icons/icon-192.png' }); } catch (e) { /* bv. niet toegelaten in deze context */ }
+        }
+      });
+    };
   }
 
   // ---------- Thema ----------
@@ -180,5 +220,5 @@
     }
   }
 
-  global.VendoUI = { tone, badge, fillBar, fillColor, toast, initTheme, toggleTheme, applyTheme, logo, logoSvg, renderFloorplan };
+  global.VendoUI = { tone, badge, fillBar, fillColor, toast, createNotificationWatcher, sysSupported, sysEnabled, enableSystemNotifications, disableSystemNotifications, initTheme, toggleTheme, applyTheme, logo, logoSvg, renderFloorplan };
 })(window);
