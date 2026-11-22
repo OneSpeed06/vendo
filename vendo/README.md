@@ -42,7 +42,7 @@ Zet de map online, bijvoorbeeld met GitHub Pages (Settings → Pages → branch 
 
 ## Functies (uit Problem Statement + Conceptual Solution)
 
-**Campus:** voorlopig enkel **Campus Groenplaats** (Nationalestraat). De kaart gebruikt het echte grondplan uit *GRP_grondplan.pdf*: gelijkvloers, mezzanine en verdiep 1 tot 5. De datastructuur ondersteunt meerdere campussen, dus andere campussen kunnen later in dezelfde vorm worden toegevoegd (zie `campuses` in `shared/store.js`).
+**Campus:** voorlopig enkel **Campus Groenplaats** (Nationalestraat). De kaart gebruikt het echte grondplan uit *GRP_grondplan.pdf*: gelijkvloers en verdiep 1 tot 5. De datastructuur ondersteunt meerdere campussen, dus andere campussen kunnen later in dezelfde vorm worden toegevoegd (zie `campuses` in `shared/store.js`).
 
 **App (studenten & personeel)**
 - **Favorieten:** markeer producten met ☆. Ze staan bovenaan bij Ontdek, samen met hoeveel er nog beschikbaar zijn op de campus.

@@ -130,7 +130,6 @@
         hotspots: { 'Shop': '010', 'Servicedesk': '009', 'Bibliotheek': '116', 'Cafetaria': '411', 'STIP': '501' },
         floors: [
           { id: 0,   name: 'Gelijkvloers', ...plan('grp-0', 1130, 438) },
-          { id: 0.5, name: 'Mezzanine',    ...plan('grp-m', 395, 360) },
           { id: 1,   name: 'Verdiep 1',    ...plan('grp-1', 1130, 415) },
           { id: 2,   name: 'Verdiep 2',    ...plan('grp-2', 1130, 440) },
           { id: 3,   name: 'Verdiep 3',    ...plan('grp-3', 1130, 435) },
@@ -146,35 +145,17 @@
       productId, qty, capacity,
     }));
 
-    const m = (id, code, campusId, floor, location, type, x, y, status, slotList, lastRefillHoursAgo) => ({
-      id, code, campusId, floor, location, type, x, y, status, // status: 'ok' | 'defect'
-      slots: slots(slotList),
-      lastRefill: now - lastRefillHoursAgo * hour,
-    });
-
+    // De automaten zelf staan in shared/demo-machines.js (te exporteren vanuit het dashboard)
+    const demo = global.VENDO_DEMO_MACHINES || { machines: [] };
+    if (!demo.machines.length) console.warn('Vendo: shared/demo-machines.js ontbreekt of is leeg.');
+    const machines = demo.machines.map((d) => ({
+      id: d.id, code: d.code, campusId: d.campusId, floor: d.floor, location: d.location, type: d.type,
+      x: d.x, y: d.y, status: d.status || 'ok', // status: 'ok' | 'defect'
+      slots: slots(d.slots || []),
+      lastRefill: now - (d.lastRefillHoursAgo ?? 24) * hour,
+    }));
+    const hasMachine = (id) => machines.some((x) => x.id === id);
     const G = 'groenplaats';
-    const machines = [
-      m('KG01', 'KG.01', G, 0, 'Inkom, tussen onthaal en trap', 'drank', 47, 70, 'ok',
-        [['redbull', 4, 10], ['cola-zero', 8, 10], ['water', 12, 14], ['icetea', 6, 10], ['cola', 7, 10], ['fanta', 3, 10]], 20),
-      m('KG02', 'KG.02', G, 0, 'Hal bij lokaal 004', 'snack', 30, 50, 'ok',
-        [['bueno', 5, 8], ['lays', 6, 8], ['snickers', 7, 8], ['mms', 4, 8], ['twix', 0, 8], ['proteinbar', 3, 6]], 26),
-      m('KG03', 'KG.03', G, 0.5, 'Mezzanine, naast servicedesk (009)', 'koffie', 62, 45, 'ok',
-        [['espresso', 60, 120], ['cappuccino', 14, 120], ['choco', 22, 80], ['thee', 40, 80]], 48),
-      m('KG11', 'KG.11', G, 1, 'Gang aan de bibliotheek (116)', 'drank', 22, 70, 'ok',
-        [['redbull-sf', 7, 10], ['redbull', 5, 10], ['water-bruis', 10, 12], ['cola-zero', 9, 10]], 10),
-      m('KG12', 'KG.12', G, 1, 'Gang bij lokaal 108, aan de toiletten', 'snack', 76, 70, 'defect',
-        [['bueno', 6, 8], ['lays-paprika', 5, 8], ['snickers', 4, 8], ['mms', 6, 8]], 30),
-      m('KG21', 'KG.21', G, 2, 'Gang bij lokaal 218, aan de trap', 'combi', 25, 66, 'ok',
-        [['water', 2, 10], ['redbull-sf', 1, 8], ['notenmix', 2, 6], ['appel', 1, 8]], 70),
-      m('KG31', 'KG.31', G, 3, 'Gang bij lokaal 310', 'snack', 21, 69, 'ok',
-        [['bueno', 3, 8], ['lays-paprika', 4, 8], ['proteinbar', 5, 6], ['twix', 6, 8]], 22),
-      m('KG41', 'KG.41', G, 4, 'Cafetaria (411), aan de ingang', 'drank', 10, 42, 'ok',
-        [['redbull', 9, 10], ['cola', 8, 10], ['water', 11, 14], ['icetea', 9, 10]], 6),
-      m('KG42', 'KG.42', G, 4, 'Cafetaria (411), achteraan', 'koffie', 10, 78, 'ok',
-        [['espresso', 90, 120], ['cappuccino', 70, 120], ['thee', 50, 80], ['choco', 12, 80]], 8),
-      m('KG51', 'KG.51', G, 5, 'Aan STIP (501)', 'drank', 72, 30, 'ok',
-        [['water', 2, 14], ['cola', 0, 10], ['fanta', 1, 10], ['cola-zero', 4, 10]], 96),
-    ];
 
     const users = [
       { id: 'u-lotte', name: 'Lotte Peeters',  email: 'lotte.peeters@student.kdg.be', password: 'demo', role: 'student', favorites: ['redbull', 'bueno', 'cappuccino'] },
@@ -217,7 +198,11 @@
 
     return {
       version: DATA_VERSION,
-      products, campuses, machines, users, reports, suggestions, reservations, notifications, activity,
+      seedId: demo.seedId || '',
+      products, campuses, machines, users, suggestions, notifications,
+      reports: reports.filter((r) => hasMachine(r.machineId)),
+      reservations: reservations.filter((r) => hasMachine(r.machineId)),
+      activity: activity.filter((a) => !/K[A-Z]\.\d+/.test(a.text) || machines.some((x) => a.text.includes(x.code))),
       salesToday: 37,
     };
   }
@@ -237,7 +222,8 @@
     if (raw) {
       try {
         const parsed = JSON.parse(raw);
-        if (parsed && parsed.version === DATA_VERSION) { state = parsed; return state; }
+        const seedId = (global.VENDO_DEMO_MACHINES || {}).seedId || '';
+        if (parsed && parsed.version === DATA_VERSION && (parsed.seedId || '') === seedId) { state = parsed; return state; }
       } catch (e) { /* corrupte data → opnieuw seeden */ }
     }
     state = seed();
@@ -627,7 +613,7 @@
   function nextMachineCode(campusId, floor) {
     const campus = get.campus(campusId);
     const prefix = 'K' + (campus?.short || campusId)[0].toUpperCase(); // bv. KG
-    const fl = floor === 0.5 ? 'M' : String(Math.max(0, Math.floor(floor)));
+    const fl = String(Math.max(0, Math.floor(floor)));
     let n = 1, code;
     do { code = `${prefix}.${fl}${n}`; n++; } while (state.machines.some((m) => m.code === code));
     return code;
@@ -683,6 +669,25 @@
     log('🗑️', `Automaat ${m.code} verwijderd (${m.location})`);
     commit();
     return { ok: true };
+  }
+
+  /** Huidige automaten als inhoud voor shared/demo-machines.js */
+  function exportDemoMachines() {
+    const now = Date.now();
+    const list = state.machines.filter((m) => !m.removed).map((m) => ({
+      id: m.id, code: m.code, campusId: m.campusId, floor: m.floor, location: m.location, type: m.type,
+      x: Math.round(m.x), y: Math.round(m.y), status: m.status,
+      lastRefillHoursAgo: Math.max(0, Math.round((now - m.lastRefill) / 3600000)),
+      slots: m.slots.map((s) => [s.productId, s.qty, s.capacity]),
+    }));
+    const seedId = new Date(now).toISOString().slice(0, 16).replace('T', '-').replace(':', 'h');
+    // JSON is geldige JavaScript, ook met aanhalingstekens in een locatie
+    const body = list.map((d) => '    ' + JSON.stringify(d)).join(',\n');
+    const header = `/* Vendo — standaard-automaten voor de demodata.
+ * Gegenereerd vanuit het dashboard ("Bewaar als demodata") op ${new Date(now).toLocaleString('nl-BE')}.
+ * Vervang shared/demo-machines.js door dit bestand en commit het.
+ * x en y = positie in % van het grondplan; slots = [productId, aantal, capaciteit]. */\n`;
+    return { filename: 'demo-machines.js', count: list.length, content: `${header}window.VENDO_DEMO_MACHINES = {\n  seedId: ${JSON.stringify(seedId)},\n  machines: [\n${body},\n  ],\n};\n` };
   }
 
   function simulateSales(count = 5) {
@@ -754,7 +759,7 @@
     actions: {
       reportIssue, reserve, cancelReservation, pickupReservation, addSuggestion, toggleVote, toggleFavorite, markNotificationsRead,
       setReportStatus, setMachineStatus, setSlotQty, refillSlot, refillMachine, setSlotProduct, addSlot, simulateSales,
-      setSuggestionStatus, saveProduct, resetDemo, addMachine, moveMachine, updateMachine, removeMachine,
+      setSuggestionStatus, saveProduct, resetDemo, exportDemoMachines, addMachine, moveMachine, updateMachine, removeMachine,
     },
   };
 })(window);

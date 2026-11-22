@@ -82,7 +82,7 @@ Tip: maak de app smal met de gsm-weergave van de browser (F12 en dan Ctrl+Shift+
 **In de app (als student):**
 1. Bovenaan staan je **favorieten**, met hoeveel er nog beschikbaar zijn. Voeg er een toe met ☆ in de inhoud van een automaat.
 2. Zoek bijvoorbeeld "red bull". Je ziet welke automaten het op voorraad hebben, de dichtstbijzijnde eerst.
-3. Klik bij een automaat op **Op kaart**, of kies bovenaan **Kaart** en wissel tussen gelijkvloers, mezzanine en verdiep 1 tot 5. Tik op een lege plek om je eigen locatie te zetten. Met de schakelaar **Enkel werkende** verberg of toon je defecte automaten.
+3. Klik bij een automaat op **Op kaart**, of kies bovenaan **Kaart** en wissel tussen gelijkvloers en verdiep 1 tot 5. Tik op een lege plek om je eigen locatie te zetten. Met de schakelaar **Enkel werkende** verberg of toon je defecte automaten.
 4. Open een automaat en **reserveer** een product. Het blijft 8 uur opzij en je krijgt een ophaalcode.
 5. Bij **Reservaties** kan je het product **ophalen** (de code intikken gebeurt gesimuleerd) of **annuleren** (gratis in de eerste 15 minuten, daarna € 0,50).
 6. **Meld een storing** of **stel een product voor** bij Ideeën.
@@ -99,7 +99,8 @@ Tip: maak de app smal met de gsm-weergave van de browser (F12 en dan Ctrl+Shift+
 
 | Ik wil… | Bestand |
 |---|---|
-| automaten toevoegen of verplaatsen op de kaart | in het dashboard: **Kaart → Verplaatsen / Automaat toevoegen**. Voor de demodata zelf: `vendo/shared/store.js` → `const machines` (`x` en `y` in % van het grondplan) |
+| automaten toevoegen of verplaatsen op de kaart | in het dashboard: **Kaart → Verplaatsen / Automaat toevoegen** |
+| die posities bewaren als standaard-demodata | in het dashboard: **Kaart → Bewaar als demodata** → download en vervang `vendo/shared/demo-machines.js` (zie hieronder) |
 | producten of prijzen aanpassen | `vendo/shared/store.js` → `const products` (of via het dashboard) |
 | regels aanpassen (8 uur, € 0,50, 15 min gratis annuleren, max. 2 reservaties…) | `vendo/shared/store.js` → `CONFIG` bovenaan |
 | demo-gebruikers, meldingen of ideeën aanpassen | `vendo/shared/store.js` → `users`, `reports`, `suggestions` |
@@ -109,6 +110,17 @@ Tip: maak de app smal met de gsm-weergave van de browser (F12 en dan Ctrl+Shift+
 | kleuren / licht- en donker-thema | `vendo/shared/input.css` + `vendo/tailwind.config.js` |
 
 **Belangrijk na een wijziging in de demodata (`store.js`):** je browser onthoudt de oude data. Klik op **Demo-data resetten** in het dashboard of in het profiel van de app. Je kan ook `DATA_VERSION` bovenaan `store.js` met 1 verhogen. Dan krijgt iedereen automatisch de nieuwe data.
+
+### Automaten op de juiste plek zetten en bewaren
+
+De standaard-automaten (plaats op de kaart, locatie, type en vakken) staan in `vendo/shared/demo-machines.js`. Je past ze aan via het dashboard, zonder code:
+
+1. Open het dashboard en ga naar **Kaart**.
+2. Kies **Verplaatsen** en sleep elke automaat naar zijn juiste plek. Met **Automaat toevoegen** plaats je er een bij; via **Beheer** pas je locatie, type of verdiep aan, of verwijder je een automaat.
+3. Klik op **Bewaar als demodata** en dan op **Download**.
+4. Vervang `vendo/shared/demo-machines.js` door het gedownloade bestand en commit + push.
+
+Iedereen krijgt na een pull automatisch de nieuwe automaten: het bestand bevat een nieuw `seedId`, waardoor de demodata vanzelf opnieuw wordt aangemaakt.
 
 ## 6. Opmaak aanpassen (Tailwind CSS)
 

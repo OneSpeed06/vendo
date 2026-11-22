@@ -1,12 +1,12 @@
 /* Vendo service worker: app-shell offline beschikbaar (network-first met offline-cache),
  * nieuwe versie? Verhoog CACHE. */
-const CACHE = 'vendo-app-v3';
+const CACHE = 'vendo-app-v4';
 const SHELL = [
   './', './index.html', './app.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png',
-  '../shared/store.js', '../shared/ui.js', '../shared/vendo.css',
+  '../shared/demo-machines.js', '../shared/store.js', '../shared/ui.js', '../shared/vendo.css',
   '../shared/assets/fonts/fonts.css', '../shared/assets/fa/css/all.min.css',
   '../shared/assets/fa/webfonts/fa-solid-900.woff2', '../shared/assets/fa/webfonts/fa-regular-400.woff2',
-  '../shared/assets/plan/grp-0.png', '../shared/assets/plan/grp-m.png', '../shared/assets/plan/grp-1.png', '../shared/assets/plan/grp-2.png',
+  '../shared/assets/plan/grp-0.png', '../shared/assets/plan/grp-1.png', '../shared/assets/plan/grp-2.png',
   '../shared/assets/plan/grp-3.png', '../shared/assets/plan/grp-4.png', '../shared/assets/plan/grp-5.png',
 ];
 

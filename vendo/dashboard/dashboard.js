@@ -112,6 +112,7 @@
           <div class="${ui.navOpen ? '' : 'hidden'} space-y-2 border-t border-line p-3 lg:block">
             <p class="label">Demo-tools</p>
             <button onclick="Dash.simulate()" class="btn-ghost w-full py-2 text-xs"><i class="fa-solid fa-cart-shopping"></i> Simuleer 5 verkopen</button>
+            <button onclick="Dash.openExport()" class="btn-ghost w-full py-2 text-xs"><i class="fa-solid fa-floppy-disk"></i> Bewaar als demodata</button>
             <a href="../app/" target="_blank" rel="noopener" class="btn-ghost w-full py-2 text-xs"><i class="fa-solid fa-mobile-screen"></i> Open studenten-app</a>
             <button onclick="Dash.reset()" class="w-full py-1 text-[11px] font-semibold text-muted hover:text-rose-500"><i class="fa-solid fa-rotate-left"></i> Demo-data resetten</button>
           </div>
@@ -554,8 +555,11 @@
           ${campus.floors.map((f) => { const n = ms.filter((m) => m.floor === f.id); const bad = n.filter((m) => V.derive.machineState(m).key !== 'ok').length;
             return `<button onclick="Dash.mapFloor(${f.id})" class="chip ${ui.mapFloor === f.id ? 'chip-active' : ''}">${esc(f.name)} <span class="opacity-70">${n.length}</span>${bad ? '<span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>' : ''}</button>`; }).join('')}
         </div>
+        <div class="flex flex-wrap items-center gap-2">
+        <button onclick="Dash.openExport()" class="btn-ghost px-3 py-2 text-xs"><i class="fa-solid fa-floppy-disk text-brand-500"></i> Bewaar als demodata</button>
         <div class="flex rounded-xl border border-line bg-sub p-0.5 text-xs font-bold" role="radiogroup" aria-label="Kaartmodus">
           ${modes.map(([id, icon, label]) => `<button role="radio" aria-checked="${ui.mapMode === id}" onclick="Dash.setMapMode('${id}')" class="flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${ui.mapMode === id ? 'bg-brand-500 text-white' : 'text-muted hover:text-ink'}"><i class="fa-solid ${icon}"></i>${label}</button>`).join('')}
+        </div>
         </div>
       </div>
       <p class="mb-3 flex items-center gap-2 rounded-xl border ${ui.mapMode === 'view' ? 'border-line bg-card text-muted' : 'border-brand-500/40 bg-brand-500/10 text-brand-700 dark:text-brand-300'} px-3 py-2 text-xs font-semibold"><i class="fa-solid fa-circle-info"></i>${hint}</p>
@@ -648,6 +652,51 @@
   }
 
   // =====================================================================
+  //  BEWAAR ALS DEMODATA (export naar shared/demo-machines.js)
+  // =====================================================================
+  function openExport() {
+    closeExport();
+    const ex = V.actions.exportDemoMachines();
+    const el = document.createElement('div');
+    el.id = 'exportModal';
+    el.className = 'fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px] fade-in';
+    el.innerHTML = `
+      <div class="card pop flex max-h-[90vh] w-full max-w-2xl flex-col p-5 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+        <div class="mb-3 flex items-start justify-between gap-3">
+          <div><h2 id="exportTitle" class="text-lg font-extrabold"><i class="fa-solid fa-floppy-disk mr-1.5 text-brand-500"></i>Bewaar als demodata</h2>
+            <p class="text-xs text-muted">${ex.count} automaten met hun plaats, locatie, type en vakken.</p></div>
+          <button onclick="Dash.closeExport()" class="btn-ghost h-9 w-9 shrink-0" aria-label="Sluiten"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <ol class="mb-3 list-decimal space-y-1 pl-5 text-sm">
+          <li>Klik op <b>Download</b>. Je krijgt het bestand <code class="rounded bg-sub px-1">${ex.filename}</code>.</li>
+          <li>Vervang daarmee <code class="rounded bg-sub px-1">vendo/shared/demo-machines.js</code> in het project.</li>
+          <li>Commit en push. Iedereen krijgt deze automaten dan automatisch als standaard-demodata.</li>
+        </ol>
+        <textarea id="exportText" readonly class="field h-56 resize-none font-mono text-[11px] leading-snug" aria-label="Inhoud van ${ex.filename}"></textarea>
+        <div class="mt-3 flex flex-wrap justify-end gap-2">
+          <button id="exportCopy" class="btn-ghost px-4 py-2 text-sm"><i class="fa-solid fa-copy"></i> Kopieer</button>
+          <button id="exportDownload" class="btn-primary px-4 py-2 text-sm"><i class="fa-solid fa-download"></i> Download</button>
+        </div>
+      </div>`;
+    document.body.appendChild(el);
+    const ta = el.querySelector('#exportText');
+    ta.value = ex.content;
+    el.addEventListener('click', (e) => { if (e.target === el) closeExport(); });
+    el.querySelector('#exportDownload').addEventListener('click', () => {
+      const url = URL.createObjectURL(new Blob([ex.content], { type: 'text/javascript' }));
+      const a = document.createElement('a');
+      a.href = url; a.download = ex.filename; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      U.toast(`${ex.filename} gedownload`);
+    });
+    el.querySelector('#exportCopy').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(ex.content); U.toast('Gekopieerd naar het klembord'); }
+      catch (e) { ta.focus(); ta.select(); U.toast('Selecteer en kopieer met Ctrl+C', 'info'); }
+    });
+  }
+  function closeExport() { document.getElementById('exportModal')?.remove(); }
+
+  // =====================================================================
   //  RENDER-LUS
   // =====================================================================
   const PAGE_RENDER = { overzicht: pageOverview, automaten: pageMachines, bijvullen: pageRefill, meldingen: pageReports, reservaties: pageReservations, ideeen: pageIdeas, producten: pageProducts, kaart: pageMap };
@@ -671,7 +720,10 @@
     const p = location.hash.slice(1);
     if (PAGES.some((x) => x.id === p)) { ui.page = p; ui.navOpen = false; render(); window.scrollTo(0, 0); }
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ui.drawer) closeMachine(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (document.getElementById('exportModal')) closeExport(); else if (ui.drawer) closeMachine();
+  });
 
   // =====================================================================
   //  PUBLIEKE ACTIES
@@ -717,6 +769,7 @@
       V.actions.removeMachine(id); ui.drawer = null; render(); U.toast(`${code} verwijderd`);
     },
     showOnMap(id) { const m = V.get.machine(id); ui.mapCampus = m.campusId; ui.mapFloor = m.floor; ui.drawer = null; location.hash = '#kaart'; if (ui.page === 'kaart') render(); },
+    openExport, closeExport,
     simulate() { const r = V.actions.simulateSales(5); U.toast(`${r.sold} verkopen gesimuleerd`, 'info'); },
     reset() {
       if (!this._armed) { this._armed = true; setTimeout(() => { this._armed = false; }, 3000); return U.toast('Klik nog eens om alle demodata te resetten', 'info'); }
