@@ -157,51 +157,99 @@
     const hasMachine = (id) => machines.some((x) => x.id === id);
     const G = 'groenplaats';
 
+    // ---------- Demo-gebruikers ----------
+    // Lotte = demo-student (alle scenario's), Tom = demo-personeel, Sam = vulploeg, Yassin + Emma = extra studenten
     const users = [
-      { id: 'u-lotte', name: 'Lotte Peeters',  email: 'lotte.peeters@student.kdg.be', password: 'demo', role: 'student', favorites: ['redbull', 'bueno', 'cappuccino'] },
-      { id: 'u-tom',   name: 'Tom Janssens',   email: 'tom.janssens@kdg.be',          password: 'demo', role: 'personeel', favorites: ['espresso', 'water'] },
+      { id: 'u-lotte', name: 'Lotte Peeters',  email: 'lotte.peeters@student.kdg.be', password: 'demo', role: 'student', favorites: ['redbull', 'bueno', 'cappuccino'], notifyFavorites: true },
+      { id: 'u-tom',   name: 'Tom Janssens',   email: 'tom.janssens@kdg.be',          password: 'demo', role: 'personeel', favorites: ['espresso', 'water'], notifyFavorites: true },
       { id: 'u-sam',   name: 'Sam De Smet',    email: 'sam@vulploeg.be',              password: 'demo', role: 'operator', favorites: [] },
-      { id: 'u-yassin',name: 'Yassin El Amrani', email: 'yassin.elamrani@student.kdg.be', password: 'demo', role: 'student', favorites: [] },
+      { id: 'u-yassin',name: 'Yassin El Amrani', email: 'yassin.elamrani@student.kdg.be', password: 'demo', role: 'student', favorites: ['redbull-sf', 'proteinbar'], notifyFavorites: true },
+      { id: 'u-emma',  name: 'Emma Claes',     email: 'emma.claes@student.kdg.be',    password: 'demo', role: 'student', favorites: ['bueno', 'icetea'], notifyFavorites: true },
     ];
 
+    // ---------- Storingsmeldingen: elke status, verschillende melders ----------
     const reports = [
-      { id: 'r1', machineId: 'KG12', issue: 'betaling', note: 'Kaartlezer blijft op "even geduld" staan.', userId: 'u-yassin', createdAt: now - 3 * hour, status: 'behandeling', updatedAt: now - 2 * hour },
+      // defecte automaat KG.12: één in behandeling (van Lotte) en één open
+      { id: 'r1', machineId: 'KG12', issue: 'betaling', note: 'Kaartlezer blijft op "even geduld" staan.', userId: 'u-lotte', createdAt: now - 3 * hour, status: 'behandeling', updatedAt: now - 2 * hour },
       { id: 'r2', machineId: 'KG12', issue: 'klem', note: '', userId: 'u-tom', createdAt: now - 2.5 * hour, status: 'open', updatedAt: now - 2.5 * hour },
-      { id: 'r3', machineId: 'KG41', issue: 'koeling', note: 'Blikjes zijn lauw.', userId: 'u-yassin', createdAt: now - 40 * min, status: 'open', updatedAt: now - 40 * min },
-      { id: 'r4', machineId: 'KG01', issue: 'klem', note: 'Red Bull bleef hangen in vak A1.', userId: 'u-lotte', createdAt: now - 26 * hour, status: 'opgelost', updatedAt: now - 22 * hour },
+      // storing gemeld, automaat nog bruikbaar
+      { id: 'r3', machineId: 'KG41', issue: 'koeling', note: 'Blikjes zijn lauw.', userId: 'u-lotte', createdAt: now - 40 * min, status: 'open', updatedAt: now - 40 * min },
+      { id: 'r4', machineId: 'KG02', issue: 'betaling', note: 'Payconiq werkt niet, kaart wel.', userId: 'u-emma', createdAt: now - 15 * min, status: 'open', updatedAt: now - 15 * min },
+      // opgeloste meldingen (geschiedenis)
+      { id: 'r5', machineId: 'KG32-m513', issue: 'klem', note: 'Red Bull bleef hangen in vak A1.', userId: 'u-lotte', createdAt: now - 26 * hour, status: 'opgelost', updatedAt: now - 22 * hour },
+      { id: 'r6', machineId: 'KG01', issue: 'voorraad', note: 'Twix stond als beschikbaar maar het vak was leeg.', userId: 'u-yassin', createdAt: now - 3 * 24 * hour, status: 'opgelost', updatedAt: now - 3 * 24 * hour + 5 * hour },
+      { id: 'r7', machineId: 'KG31', issue: 'scherm', note: '', userId: 'u-tom', createdAt: now - 6 * 24 * hour, status: 'opgelost', updatedAt: now - 5 * 24 * hour },
     ];
 
+    // ---------- Productideeën: elke status, met stemmen van anderen ----------
+    const others = (n) => Array.from({ length: n }, (_, i) => 'anon-' + i); // stemmen van niet-demo-gebruikers
     const suggestions = [
-      { id: 's1', campusId: G, name: 'Kombucha', category: 'drank', note: 'Gezonder alternatief voor frisdrank', userId: 'u-yassin', votes: ['u-yassin', 'u-tom'], status: 'nieuw', createdAt: now - 5 * 24 * hour },
-      { id: 's2', campusId: G, name: 'Nimm2 Lachgummi', category: 'snack', note: '', userId: 'u-lotte', votes: ['u-lotte', 'u-yassin'], status: 'gepland', createdAt: now - 9 * 24 * hour },
-      { id: 's3', campusId: G, name: 'Havermelk-cappuccino', category: 'koffie', note: 'Voor wie geen koemelk drinkt', userId: 'u-tom', votes: ['u-tom'], status: 'nieuw', createdAt: now - 2 * 24 * hour },
-      { id: 's4', campusId: G, name: 'Wraps / broodjes', category: 'gezond', note: 'Iets echts eten tussen twee lessen', userId: 'u-yassin', votes: ['u-yassin'], status: 'nieuw', createdAt: now - 24 * hour },
+      { id: 's1', campusId: G, name: 'Kombucha', category: 'drank', note: 'Gezonder alternatief voor frisdrank', userId: 'u-yassin', votes: ['u-yassin', 'u-tom', ...others(12)], status: 'nieuw', createdAt: now - 5 * 24 * hour },
+      { id: 's2', campusId: G, name: 'Nimm2 Lachgummi', category: 'snack', note: '', userId: 'u-lotte', votes: ['u-lotte', 'u-yassin', 'u-emma', ...others(9)], status: 'gepland', createdAt: now - 9 * 24 * hour },
+      { id: 's3', campusId: G, name: 'Havermelk-cappuccino', category: 'koffie', note: 'Voor wie geen koemelk drinkt', userId: 'u-tom', votes: ['u-tom', 'u-lotte', ...others(6)], status: 'nieuw', createdAt: now - 2 * 24 * hour },
+      { id: 's4', campusId: G, name: 'Wraps / broodjes', category: 'gezond', note: 'Iets echts eten tussen twee lessen', userId: 'u-yassin', votes: ['u-yassin', ...others(4)], status: 'nieuw', createdAt: now - 24 * hour },
+      { id: 's5', campusId: G, name: 'Spa Intense bruisend water', category: 'drank', note: '', userId: 'u-emma', votes: ['u-emma', 'u-lotte', ...others(15)], status: 'toegevoegd', createdAt: now - 20 * 24 * hour },
+      { id: 's6', campusId: G, name: 'Energiedrank 1 liter', category: 'drank', note: 'Voor de examenperiode', userId: 'u-yassin', votes: ['u-yassin', ...others(2)], status: 'afgewezen', createdAt: now - 14 * 24 * hour },
+      { id: 's7', campusId: G, name: 'Vegan proteïnereep', category: 'gezond', note: '', userId: 'u-emma', votes: ['u-emma', ...others(3)], status: 'nieuw', createdAt: now - 6 * hour },
     ];
 
+    // ---------- Reservaties: actief (gratis annuleren / met kost), opgehaald, geannuleerd, verlopen ----------
     const reservations = [
-      { id: 'res1', userId: 'u-yassin', machineId: 'KG41', slotCode: 'A1', productId: 'redbull', price: 220, code: '4821', createdAt: now - 2 * hour, expiresAt: now + 6 * hour, status: 'actief', paid: false },
-      { id: 'res2', userId: 'u-lotte', machineId: 'KG02', slotCode: 'A1', productId: 'bueno', price: 160, code: '1290', createdAt: now - 26 * hour, expiresAt: now - 18 * hour, status: 'opgehaald', closedAt: now - 25 * hour, paid: false },
-      { id: 'res3', userId: 'u-lotte', machineId: 'KG01', slotCode: 'A1', productId: 'redbull', price: 220, code: '7713', createdAt: now - 3 * 24 * hour, expiresAt: now - 3 * 24 * hour + 8 * hour, status: 'geannuleerd', closedAt: now - 3 * 24 * hour + hour, paid: false, fee: 50 },
+      // Lotte: 2 actief, zodat je in de demo nog 1 kan reserveren en de 4de geweigerd wordt
+      { id: 'res1', userId: 'u-lotte', machineId: 'KG03', slotCode: 'A1', productId: 'redbull', price: 220, code: '3507', createdAt: now - 5 * min, expiresAt: now - 5 * min + 8 * hour, status: 'actief', paid: false },
+      { id: 'res2', userId: 'u-lotte', machineId: 'KG04-dvi9', slotCode: 'A2', productId: 'cappuccino', price: 120, code: '8164', createdAt: now - 3 * hour, expiresAt: now + 5 * hour, status: 'actief', paid: true },
+      // Lotte: geschiedenis met elke afloop
+      { id: 'res3', userId: 'u-lotte', machineId: 'KG13-ggsn', slotCode: 'A1', productId: 'water', price: 120, code: '1290', createdAt: now - 26 * hour, expiresAt: now - 18 * hour, status: 'opgehaald', closedAt: now - 25 * hour, paid: false },
+      { id: 'res4', userId: 'u-lotte', machineId: 'KG01', slotCode: 'B1', productId: 'lays', price: 140, code: '5521', createdAt: now - 2 * 24 * hour, expiresAt: now - 2 * 24 * hour + 8 * hour, status: 'geannuleerd', closedAt: now - 2 * 24 * hour + 6 * min, paid: false, fee: 0 },
+      { id: 'res5', userId: 'u-lotte', machineId: 'KG03', slotCode: 'A1', productId: 'redbull', price: 220, code: '7713', createdAt: now - 3 * 24 * hour, expiresAt: now - 3 * 24 * hour + 8 * hour, status: 'geannuleerd', closedAt: now - 3 * 24 * hour + hour, paid: false, fee: 50 },
+      { id: 'res6', userId: 'u-lotte', machineId: 'KG31', slotCode: 'A2', productId: 'cappuccino', price: 120, code: '4410', createdAt: now - 4 * 24 * hour, expiresAt: now - 4 * 24 * hour + 8 * hour, status: 'verlopen', closedAt: now - 4 * 24 * hour + 8 * hour, paid: true, fee: 50 },
+      // andere gebruikers
+      { id: 'res7', userId: 'u-yassin', machineId: 'KG41', slotCode: 'A1', productId: 'redbull', price: 220, code: '4821', createdAt: now - 2 * hour, expiresAt: now + 6 * hour, status: 'actief', paid: true },
+      { id: 'res8', userId: 'u-tom', machineId: 'KG31', slotCode: 'A1', productId: 'espresso', price: 100, code: '6098', createdAt: now - 30 * min, expiresAt: now - 30 * min + 8 * hour, status: 'actief', paid: false },
+      { id: 'res9', userId: 'u-emma', machineId: 'KG42', slotCode: 'A3', productId: 'icetea', price: 180, code: '2375', createdAt: now - 5 * hour, expiresAt: now + 3 * hour, status: 'actief', paid: false },
+      { id: 'res10', userId: 'u-yassin', machineId: 'KG22-kaq1', slotCode: 'A3', productId: 'cola-zero', price: 180, code: '9184', createdAt: now - 30 * hour, expiresAt: now - 22 * hour, status: 'opgehaald', closedAt: now - 29 * hour, paid: false },
     ];
 
+    // ---------- Meldingen (belletje) ----------
     const notifications = [
-      { id: 'n1', userId: 'u-lotte', text: 'Je melding over KG.01 (product blijft hangen) is opgelost. Bedankt!', createdAt: now - 22 * hour, read: false, icon: '✅' },
-      { id: 'n2', userId: 'u-lotte', text: 'Jouw idee "Nimm2 Lachgummi" staat gepland voor Campus Groenplaats 🎉', createdAt: now - 3 * 24 * hour, read: true, icon: '💡' },
+      { id: 'n1', userId: 'u-lotte', icon: '🔧', text: 'De vulploeg bekijkt je melding over KG.12.', createdAt: now - 2 * hour, read: false },
+      { id: 'n2', userId: 'u-lotte', icon: '✅', text: 'Je melding over KG.32 (product blijft hangen) is opgelost. Bedankt!', createdAt: now - 22 * hour, read: true },
+      { id: 'n3', userId: 'u-lotte', icon: '⭐', kind: 'restock', text: 'Red Bull Energy 25cl is terug op voorraad in KG.03 (Gelijkvloers, Inkom, naast het onthaal).', createdAt: now - 2 * 24 * hour, read: true },
+      { id: 'n4', userId: 'u-lotte', icon: '💡', text: 'Jouw idee "Nimm2 Lachgummi" staat gepland voor Campus Groenplaats 🎉', createdAt: now - 3 * 24 * hour, read: true },
+      { id: 'n5', userId: 'u-lotte', icon: '⌛', text: 'Je reservatie voor Cappuccino in KG.31 is verlopen. Het product is weer vrij. Er wordt € 0,50 annulatiekost aangerekend, de rest (€ 0,70) wordt teruggestort.', createdAt: now - 4 * 24 * hour + 8 * hour, read: true },
+      { id: 'n6', userId: 'u-lotte', icon: '💡', text: '"Spa Intense bruisend water" ligt nu in de automaten van Campus Groenplaats! 🎉', createdAt: now - 10 * 24 * hour, read: true },
+      { id: 'n7', userId: 'u-tom', icon: '✅', text: 'Je melding over KG.31 (scherm of knoppen reageren niet) is opgelost. Bedankt!', createdAt: now - 5 * 24 * hour, read: true },
+      { id: 'n8', userId: 'u-yassin', icon: '💡', text: 'Het idee "Energiedrank 1 liter" komt er voorlopig niet. Bedankt om mee te denken!', createdAt: now - 7 * 24 * hour, read: false },
     ];
-    // Startmeldingen voor de vulploeg: vakken die in de demodata al leeg zijn
+    // Startmeldingen voor de vulploeg: vakken die in de demodata leeg of bijna op zijn
     const floorLabel = (mm) => (campuses.find((c) => c.id === mm.campusId)?.floors.find((f) => f.id === mm.floor)?.name) || '';
     const productName = (id) => products.find((x) => x.id === id)?.name || id;
-    machines.filter((mm) => mm.status !== 'defect').flatMap((mm) => mm.slots.filter((sl) => sl.qty === 0).map((sl) => ({ mm, sl })))
-      .slice(0, 4).forEach(({ mm, sl }, i) => notifications.push({
-        id: 'n-op' + i, userId: 'u-sam', icon: '🔴', kind: 'empty', machineId: mm.id, read: false, createdAt: now - (i + 1) * 47 * min,
-        text: `${productName(sl.productId)} is uitverkocht in ${mm.code} vak ${sl.code} (${floorLabel(mm)}).`,
-      }));
+    const limitOf = (sl) => Math.max(2, Math.round(sl.capacity * 0.15)); // zelfde grens als lowLimit()
+    const usable = machines.filter((mm) => mm.status !== 'defect');
+    const emptySlots = usable.flatMap((mm) => mm.slots.filter((sl) => sl.qty === 0).map((sl) => ({ mm, sl })));
+    const lowSlotsList = usable.flatMap((mm) => mm.slots.filter((sl) => sl.qty > 0 && sl.qty <= limitOf(sl)).map((sl) => ({ mm, sl })));
+    emptySlots.slice(0, 4).forEach(({ mm, sl }, i) => notifications.push({
+      id: 'n-op-e' + i, userId: 'u-sam', icon: '🔴', kind: 'empty', machineId: mm.id, read: i > 1, createdAt: now - (i + 1) * 47 * min,
+      text: `${productName(sl.productId)} is uitverkocht in ${mm.code} vak ${sl.code} (${floorLabel(mm)}).`,
+    }));
+    lowSlotsList.slice(0, 4).forEach(({ mm, sl }, i) => notifications.push({
+      id: 'n-op-l' + i, userId: 'u-sam', icon: '🟡', kind: 'low', machineId: mm.id, read: i > 1, createdAt: now - (i + 1) * 33 * min,
+      text: `${productName(sl.productId)} is bijna op in ${mm.code} vak ${sl.code} (${floorLabel(mm)}): nog ${sl.qty} van ${sl.capacity}.`,
+    }));
 
+    // ---------- Recente activiteit (dashboard) ----------
     const activity = [
-      { ts: now - 40 * min, icon: '⚠️', text: 'Nieuwe melding voor KG.41: koeling defect' },
-      { ts: now - 2 * hour, icon: '🔧', text: 'Melding KG.12 (betaling) in behandeling genomen' },
-      { ts: now - 2.5 * hour, icon: '⚠️', text: 'Nieuwe melding voor KG.12: product blijft hangen' },
-      { ts: now - 6 * hour, icon: '📦', text: 'KG.41 volledig bijgevuld' },
+      { ts: now - 5 * min, icon: '🔖', text: 'Reservatie 3507: Red Bull Energy 25cl in KG.03' },
+      { ts: now - 15 * min, icon: '⚠️', text: 'Nieuwe melding voor KG.02: betalen werkt niet (kaart / payconiq)' },
+      { ts: now - 30 * min, icon: '🔖', text: 'Reservatie 6098: Espresso in KG.31' },
+      { ts: now - 40 * min, icon: '⚠️', text: 'Nieuwe melding voor KG.41: koeling defect (niet koud)' },
+      { ts: now - 2 * hour, icon: '🔧', text: 'Melding KG.12 (betaling) in behandeling' },
+      { ts: now - 2 * hour - 5 * min, icon: '🔖', text: 'Reservatie 4821: Red Bull Energy 25cl in KG.41 (online betaald)' },
+      { ts: now - 2.5 * hour, icon: '🔴', text: 'KG.12 op "defect" gezet' },
+      { ts: now - 4 * hour, icon: '📦', text: 'KG.03 volledig bijgevuld (+21 stuks)' },
+      { ts: now - 6 * hour, icon: '📦', text: 'KG.41 volledig bijgevuld (+14 stuks)' },
+      { ts: now - 6 * hour - 10 * min, icon: '💡', text: 'Nieuw productidee voor Groenplaats: Vegan proteïnereep' },
+      { ts: now - 22 * hour, icon: '✅', text: 'Melding KG.32 opgelost' },
     ];
 
     return {

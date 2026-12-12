@@ -95,6 +95,24 @@ Tip: maak de app smal met de gsm-weergave van de browser (F12 en dan Ctrl+Shift+
 5. **Bijvullijst** toont wat er in de bestelwagen moet.
 6. Linksonder staan demo-tools: **Simuleer 5 verkopen** en **Demo-data resetten**.
 
+### Wat zit er in de demodata?
+
+Na **Demo-data resetten** staat alles klaar om elke situatie te tonen:
+
+| Situatie | Waar |
+|---|---|
+| Defecte automaat (verborgen in de app, zichtbaar met filter "Defect") | KG.12 |
+| Storing gemeld, automaat nog bruikbaar | KG.02 (betalen) en KG.41 (koeling) |
+| Bijna lege automaten (enkel zichtbaar in het dashboard) | KG.11, KG.22, KG.51 |
+| Lege vakken en vakken die bijna op zijn (bijvullijst + meldingen vulploeg) | o.a. KG.01, KG.22, KG.43, KG.51, KG.31 |
+| Favoriet die overal **uitverkocht** is | Kinder Bueno (favoriet van Lotte en Emma): vul KG.01 vak A1 bij in het dashboard → zij krijgen "terug op voorraad" |
+| Lotte heeft **2 actieve reservaties**: één jonger dan 15 min (gratis annuleren) en één ouder, online betaald (annuleren kost € 0,50) | Reservaties in de app |
+| Reserveer als Lotte nog 1 product → de 4de reservatie wordt geweigerd (max. 3) | |
+| Geschiedenis met elke afloop: opgehaald, gratis geannuleerd, geannuleerd met kost, verlopen | Reservaties in de app en het dashboard |
+| Meldingen van Lotte in elke status: open, in behandeling, opgelost | Profiel in de app |
+| Productideeën in elke status (nieuw, gepland, toegevoegd, afgewezen) met veel stemmen | Ideeën / Productideeën |
+| Meldingen voor de vulploeg (uitverkocht en bijna op) | Belletje in het dashboard |
+
 ## 5. Waar pas ik wat aan?
 
 | Ik wil… | Bestand |
