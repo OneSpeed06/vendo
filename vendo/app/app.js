@@ -23,9 +23,9 @@
     view: readPref(PREF.view, 'list'),       // 'list' | 'map'
     floor: 'all',                             // lijstfilter: 'all' of verdiep-id
     mapFloor: null,                           // verdiep dat op de kaart staat
-    type: 'all',                              // 'all' | 'drank' | 'snack' | 'koffie'
     tags: [],                                 // dieetfilters
-    onlyWorking: true,
+    // Filters (paneel 'Filters'): standaard alles behalve defecte automaten
+    filters: { type: 'all', favOnly: false, status: ['ok', 'gemeld'], floor: 'all' },
     query: '',
     selectedPin: null,
     showUnavailable: false,
@@ -68,7 +68,7 @@
           <div class="flex items-center gap-3">
             ${U.logo('w-12 h-12')}
             <div>
-              <h1 class="bg-gradient-to-r from-brand-500 to-amber-500 bg-clip-text text-3xl font-extrabold tracking-tight text-transparent">Vendo</h1>
+              <h1 class="text-3xl font-extrabold tracking-tight text-brand-500">Vendo</h1>
               <span class="badge border-rose-500/30 bg-rose-500/15 text-rose-500 dark:text-rose-400">KdG EDITION</span>
             </div>
           </div>
@@ -117,14 +117,14 @@
             ${U.logo()}
             <div>
               <div class="flex items-center gap-1.5">
-                <h1 class="bg-gradient-to-r from-brand-500 to-amber-500 bg-clip-text text-lg font-extrabold tracking-tight text-transparent">Vendo</h1>
+                <h1 class="text-lg font-extrabold tracking-tight text-brand-500">Vendo</h1>
                 <span class="rounded border border-rose-500/30 bg-rose-500/15 px-1.5 text-[9px] font-black tracking-wider text-rose-500 dark:text-rose-400">KdG</span>
               </div>
               <p class="text-[10px] font-medium text-muted">Automaten op je campus</p>
             </div>
           </div>
           <div class="flex items-center gap-1.5">
-            <button onclick="App.toggleTheme()" aria-label="Wissel thema" class="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-sub text-amber-500"><i id="themeIcon" class="fa-solid fa-sun text-xs"></i></button>
+            ${U.themeButton('App.toggleTheme()')}
             <button onclick="App.openSheet('notifications')" aria-label="Meldingen" class="relative flex h-9 w-9 items-center justify-center rounded-full border border-line bg-sub text-muted">
               <i class="fa-regular fa-bell text-sm"></i>
               <span id="bellCount" class="absolute -right-0.5 -top-0.5 hidden min-w-[18px] rounded-full bg-brand-500 px-1 text-center text-[10px] font-bold leading-[18px] text-white"></span>
@@ -181,10 +181,7 @@
   }
 
   function updateThemeIcon() {
-    const i = $('#themeIcon');
-    if (!i) return;
-    const dark = document.documentElement.classList.contains('theme-dark');
-    i.className = dark ? 'fa-solid fa-sun text-xs' : 'fa-solid fa-moon text-xs text-slate-600';
+    U.updateThemeIcons();
   }
 
   // =====================================================================
@@ -200,6 +197,7 @@
               class="field py-2.5 pl-8 pr-9 text-sm" placeholder="Zoek een product…" aria-label="Zoek product">
             <button id="clearSearch" onclick="App.clearSearch()" aria-label="Wis zoekopdracht" class="absolute right-2 top-1/2 hidden -translate-y-1/2 p-1.5 text-muted hover:text-ink"><i class="fa-solid fa-circle-xmark text-sm"></i></button>
           </div>
+          <button id="filterBtn" onclick="App.openSheet('filters')" class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-line bg-sub text-sm text-ink hover:border-brand-500/60" aria-label="Filters"></button>
           <div id="viewToggle" class="flex shrink-0 rounded-xl border border-line bg-sub p-0.5" role="tablist" aria-label="Weergave"></div>
         </div>
         <div id="discoverControls"></div>
@@ -211,17 +209,43 @@
     renderDiscoverBody();
   }
 
+  const DEFAULT_STATUS = ['ok', 'gemeld'];
+  const STATUS_FILTERS = [
+    { id: 'ok', label: 'Werkt', dot: 'bg-emerald-500' },
+    { id: 'gemeld', label: 'Storing gemeld', dot: 'bg-amber-500' },
+    { id: 'defect', label: 'Defect', dot: 'bg-rose-500' },
+  ];
+
   function typeMatches(m) {
-    if (ui.type === 'all') return true;
-    if (m.type === ui.type) return true;
-    const cats = TYPE_FILTERS.find((t) => t.id === ui.type).cats;
+    const type = ui.filters.type;
+    if (type === 'all' || m.type === type) return true;
+    const cats = TYPE_FILTERS.find((t) => t.id === type).cats;
     return m.slots.some((s) => cats.includes(V.get.product(s.productId)?.category));
+  }
+  function hasFavoriteInStock(m) {
+    const favs = user().favorites || [];
+    return m.slots.some((s) => favs.includes(s.productId) && V.derive.available(m, s) > 0);
+  }
+  /** Past een automaat bij de gekozen filters? (verdiep apart, want de kaart toont per verdiep) */
+  function passFilters(r, { ignoreFloor = false } = {}) {
+    const f = ui.filters;
+    if (!typeMatches(r.m)) return false;
+    if (!f.status.includes(r.st.key)) return false;
+    if (f.favOnly && !hasFavoriteInStock(r.m)) return false;
+    if (!ignoreFloor && f.floor !== 'all' && r.m.floor !== f.floor) return false;
+    return true;
+  }
+  /** Aantal filters dat afwijkt van de standaard (voor het bolletje op de knop) */
+  function activeFilterCount() {
+    const f = ui.filters;
+    const statusChanged = f.status.length !== DEFAULT_STATUS.length || !DEFAULT_STATUS.every((x) => f.status.includes(x));
+    return (f.type !== 'all') + f.favOnly + (f.floor !== 'all') + statusChanged;
   }
 
   function computeRows() {
     const pos = me();
     const searching = ui.query.trim() !== '' || ui.tags.length > 0;
-    const rows = V.get.machinesOfCampus(ui.campusId).filter(typeMatches).map((m) => {
+    const rows = V.get.machinesOfCampus(ui.campusId).map((m) => {
       const st = V.derive.machineState(m, 'app');
       const matches = searching ? V.derive.matchingSlots(m, ui.query, ui.tags) : [];
       const inStock = matches.filter((x) => x.avail > 0);
@@ -240,13 +264,20 @@
     // ---- Filters ----
     const favs = (user().favorites || []).map((id) => V.get.product(id)).filter(Boolean);
     const favAvail = (p) => rows.reduce((a, r) => a + (r.st.usable ? r.m.slots.filter((sl) => sl.productId === p.id).reduce((b, sl) => b + V.derive.available(r.m, sl), 0) : 0), 0);
-    // Type automaat: één rustige gesegmenteerde balk
-    $('#discoverControls').innerHTML = `
-      <div class="grid grid-cols-4 rounded-xl border border-line bg-sub p-0.5 text-[11px] font-semibold" role="radiogroup" aria-label="Soort automaat">
-        ${TYPE_FILTERS.map((t) => `<button role="radio" aria-checked="${ui.type === t.id}" onclick="App.setType('${t.id}')"
-          class="flex items-center justify-center gap-1 rounded-lg py-1.5 transition-colors ${ui.type === t.id ? 'bg-card text-ink shadow-sm' : 'text-muted hover:text-ink'}">
-          <span class="${t.id === 'all' ? 'hidden' : ''}">${t.icon}</span>${t.short}</button>`).join('')}
-      </div>`;
+    // Actieve filters als kleine, verwijderbare chips (enkel als er iets afwijkt van de standaard)
+    const f = ui.filters, chips = [];
+    if (f.type !== 'all') { const t = TYPE_FILTERS.find((x) => x.id === f.type); chips.push([`${t.icon} ${t.label}`, "App.setFilter('type','all')"]); }
+    if (f.favOnly) chips.push(['⭐ Mijn favorieten', "App.setFilter('favOnly',false)"]);
+    if (f.floor !== 'all') chips.push([`<i class="fa-solid fa-layer-group"></i> ${esc(V.get.floorName(ui.campusId, f.floor))}`, "App.setFilter('floor','all')"]);
+    if (activeFilterCount() > chips.length) chips.push([f.status.length === STATUS_FILTERS.length ? 'Ook defecte' : `Status: ${f.status.map((x) => STATUS_FILTERS.find((y) => y.id === x).label.toLowerCase()).join(', ')}`, "App.setFilter('status',null)"]);
+    $('#discoverControls').innerHTML = chips.length ? `
+      <div class="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+        ${chips.map(([label, action]) => `<button onclick="${action}" class="chip chip-active py-1 pl-2.5 pr-2 text-[10px]" aria-label="Verwijder filter ${label.replace(/<[^>]+>/g, '')}">${label}<i class="fa-solid fa-xmark ml-1 opacity-80"></i></button>`).join('')}
+        <button onclick="App.resetFilters()" class="whitespace-nowrap px-1 text-[10px] font-semibold text-muted underline">Wis alles</button>
+      </div>` : '';
+    const n = activeFilterCount();
+    $('#filterBtn').innerHTML = `<i class="fa-solid fa-sliders"></i>${n ? `<span class="absolute -right-1 -top-1 min-w-[16px] rounded-full bg-brand-500 px-1 text-center text-[9px] font-bold leading-4 text-white">${n}</span>` : ''}`;
+    $('#filterBtn').setAttribute('aria-label', n ? `Filters (${n} actief)` : 'Filters');
     $('#viewToggle').innerHTML = [['list', 'fa-list-ul', 'Lijst'], ['map', 'fa-map', 'Kaart']].map(([id, icon, label]) => `
       <button role="tab" aria-selected="${ui.view === id}" aria-label="${label}" title="${label}" onclick="App.setView('${id}')"
         class="flex h-9 w-9 items-center justify-center rounded-lg text-sm ${ui.view === id ? 'bg-brand-500 text-white' : 'text-muted hover:text-ink'}"><i class="fa-solid ${icon}"></i></button>`).join('');
@@ -257,9 +288,10 @@
     // ---- Lijstweergave ----
     let html = searching ? '' : favoritesStrip(favs, favAvail);
     if (searching) {
-      const hits = rows.filter((r) => r.st.usable && r.inStock.length > 0);
-      const misses = rows.filter((r) => r.matches.length > 0 && !(r.st.usable && r.inStock.length > 0));
-      html += summaryLine(hits.length ? `<span class="text-ink">${hits.length} ${hits.length === 1 ? 'automaat heeft' : 'automaten hebben'} het</span>` : 'Geen resultaten', false);
+      const shown = rows.filter((r) => passFilters(r));
+      const hits = shown.filter((r) => r.st.usable && r.inStock.length > 0);
+      const misses = shown.filter((r) => r.matches.length > 0 && !(r.st.usable && r.inStock.length > 0));
+      html += summaryLine(hits.length ? `<span class="text-ink">${hits.length} ${hits.length === 1 ? 'automaat heeft' : 'automaten hebben'} het</span>` : 'Geen resultaten');
       if (!hits.length) html += emptyState(misses.length ? 'Nergens op voorraad op deze campus' : 'Niets gevonden', misses.length ? 'Het product zit wel in een automaat, maar is uitverkocht of de automaat is defect.' : 'Probeer een andere zoekterm of stel het product voor.', true);
       html += hits.map((r, i) => machineCard(r, { nearest: i === 0, searching })).join('');
       if (misses.length) {
@@ -268,9 +300,8 @@
         if (ui.showUnavailable) html += `<div class="mt-2 space-y-3 opacity-70">${misses.map((r) => machineCard(r, { searching })).join('')}</div>`;
       }
     } else {
-      let list = rows;
-      if (ui.onlyWorking) list = list.filter((r) => r.st.usable);
-      html += summaryLine(`${list.length} ${list.length === 1 ? 'automaat' : 'automaten'}`, true);
+      const list = rows.filter((r) => passFilters(r));
+      html += summaryLine(`${list.length} ${list.length === 1 ? 'automaat' : 'automaten'}`);
       if (!list.length) html += emptyState('Geen automaten', 'Geen automaten voor deze filters.', false);
       html += list.map((r, i) => machineCard(r, { nearest: i === 0 && r.dist !== null })).join('');
     }
@@ -297,17 +328,9 @@
   }
 
   /** Regel boven de resultaten: aantal + eigen locatie, met de schakelaar "Enkel werkende" */
-  function summaryLine(text, withToggle, showLocation = true) {
+  function summaryLine(text, showLocation = true) {
     const pos = me();
-    return `<div class="mb-1 flex items-center justify-between gap-3">
-      <p class="min-w-0 text-[11px] font-semibold text-muted">${text}${showLocation ? ` · vanaf <button onclick="App.openSheet('location')" class="font-semibold text-blue-600 hover:underline dark:text-blue-400" aria-label="Wijzig je locatie"><i class="fa-solid fa-location-crosshairs mr-0.5"></i>${esc(V.get.floorName(ui.campusId, pos.floor))}${pos.set ? '' : ' (ingang)'}</button>` : ''}</p>
-      ${withToggle ? `<label class="flex shrink-0 cursor-pointer items-center gap-2 text-[11px] font-semibold text-muted">
-        Enkel werkende
-        <button type="button" role="switch" aria-checked="${ui.onlyWorking}" aria-label="Toon enkel werkende automaten" onclick="App.toggleWorking()"
-          class="relative h-5 w-9 rounded-full transition-colors ${ui.onlyWorking ? 'bg-emerald-500' : 'bg-line'}">
-          <span class="absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${ui.onlyWorking ? 'left-[18px]' : 'left-0.5'}"></span>
-        </button></label>` : ''}
-    </div>`;
+    return `<p class="mb-1 text-[11px] font-semibold text-muted">${text}${showLocation ? ` · vanaf <button onclick="App.openSheet('location')" class="font-semibold text-blue-600 hover:underline dark:text-blue-400" aria-label="Wijzig je locatie"><i class="fa-solid fa-location-crosshairs mr-0.5"></i>${esc(V.get.floorName(ui.campusId, pos.floor))}${pos.set ? '' : ' (ingang)'}</button>` : ''}</p>`;
   }
 
   function emptyState(title, text, suggest) {
@@ -317,6 +340,7 @@
       <p class="mt-1 text-xs text-muted">${esc(text)}</p>
       <div class="mt-3 flex justify-center gap-2">
         ${ui.query ? '<button onclick="App.clearSearch()" class="btn-ghost px-3 py-1.5 text-xs">Wis zoekopdracht</button>' : ''}
+        ${activeFilterCount() ? '<button onclick="App.resetFilters()" class="btn-ghost px-3 py-1.5 text-xs">Wis filters</button>' : ''}
         ${suggest ? `<button onclick="App.openSheet('suggest', { name: ${esc(JSON.stringify(ui.query.trim()))} })" class="btn-primary px-3 py-1.5 text-xs"><i class="fa-solid fa-lightbulb"></i> Stel voor</button>` : ''}
       </div>
     </div>`;
@@ -367,7 +391,7 @@
 
   function renderMapView(body, rows, searching, pos, campus) {
     if (ui.mapFloor === null || !campus.floors.some((f) => f.id === ui.mapFloor)) ui.mapFloor = pos.floor;
-    const isHit = (r) => (searching ? r.st.usable && r.inStock.length > 0 : (!ui.onlyWorking || r.st.usable));
+    const isHit = (r) => passFilters(r, { ignoreFloor: true }) && (!searching || (r.st.usable && r.inStock.length > 0));
     const floorRows = rows.filter((r) => r.m.floor === ui.mapFloor);
     const dim = new Set(floorRows.filter((r) => !isHit(r)).map((r) => r.m.id));
     const counts = {};
@@ -379,7 +403,7 @@
           ${f.id === pos.floor ? '<i class="fa-solid fa-location-crosshairs"></i>' : ''} ${esc(f.name)}
           <span class="ml-0.5 rounded-full ${ui.mapFloor === f.id ? 'bg-white/25' : 'bg-line'} px-1.5 text-[9px]">${counts[f.id] || 0}</span></button>`).join('')}
       </div>
-      ${searching ? '' : summaryLine(`${floorRows.filter(isHit).length} ${floorRows.filter(isHit).length === 1 ? 'automaat' : 'automaten'} op dit verdiep`, true, false)}
+      ${searching ? '' : summaryLine(`${floorRows.filter(isHit).length} ${floorRows.filter(isHit).length === 1 ? 'automaat' : 'automaten'} op dit verdiep`, false)}
       <div id="floorplan"></div>
       <p class="mt-1.5 text-center text-[10px] text-muted"><i class="fa-solid fa-hand-pointer mr-1"></i>Tik op een automaat voor details · tik op een lege plek om je locatie te zetten</p>
       <div id="pinCard" class="mt-2"></div>`;
@@ -412,7 +436,7 @@
     $('#view').innerHTML = `
       <div class="space-y-4 p-3 pb-6">
         <div>
-          <h2 class="text-base font-extrabold">Mijn reservaties</h2>
+          <h2 class="flex items-center justify-between text-base font-extrabold">Mijn reservaties <span class="rounded-full bg-sub px-2.5 py-0.5 text-[11px] font-bold text-muted">${active.length} / ${V.CONFIG.maxActiveReservations}</span></h2>
           <p class="text-xs text-muted">Een reservatie houdt je product ${V.util.duration(V.CONFIG.reservationMinutes)} opzij. Annuleren is gratis tijdens de eerste ${V.CONFIG.freeCancelMinutes} minuten, daarna (of niet ophalen) kost het ${euro(V.CONFIG.cancelFee)}.</p>
         </div>
         ${active.length ? active.map(activeResCard).join('') : `
@@ -637,9 +661,52 @@
         </div>`;
     },
 
+    filters() {
+      const f = ui.filters;
+      const campus = V.get.campus(ui.campusId);
+      const favCount = (user().favorites || []).length;
+      const count = computeRows().rows.filter((r) => passFilters(r)).length;
+      const seg = (active) => `rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${active ? 'border-brand-500 bg-brand-500 text-white' : 'border-line bg-sub text-ink hover:border-brand-500/60'}`;
+      return `${sheetHeader('<i class="fa-solid fa-sliders mr-1 text-brand-500"></i> Filters', 'Kies welke automaten je wil zien')}
+        <div class="space-y-5">
+          <section><h3 class="label">Categorie</h3>
+            <div class="grid grid-cols-2 gap-2">
+              ${TYPE_FILTERS.map((t) => `<button onclick="App.setFilter('type','${t.id}')" aria-pressed="${f.type === t.id}" class="${seg(f.type === t.id)}">${t.icon ? t.icon + ' ' : ''}${t.label}</button>`).join('')}
+            </div></section>
+
+          <section><h3 class="label">Favorieten</h3>
+            <div class="flex items-center justify-between gap-3 rounded-xl border border-line bg-sub p-3">
+              <span id="favOnlyLabel" class="text-xs"><b>⭐ Alleen met mijn favorieten</b><br><span class="text-muted">${favCount ? 'Automaten waar minstens één favoriet op voorraad is' : 'Je hebt nog geen favorieten. Tik op de ster bij een product.'}</span></span>
+              <button type="button" role="switch" aria-checked="${f.favOnly}" aria-labelledby="favOnlyLabel" ${favCount ? '' : 'disabled'} onclick="App.setFilter('favOnly', ${!f.favOnly})"
+                class="relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-40 ${f.favOnly ? 'bg-emerald-500' : 'bg-line'}">
+                <span class="absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${f.favOnly ? 'left-[18px]' : 'left-0.5'}"></span>
+              </button>
+            </div></section>
+
+          <section><h3 class="label">Status van de automaat</h3>
+            <div class="flex flex-wrap gap-2">
+              ${STATUS_FILTERS.map((st) => `<button onclick="App.setFilter('status','${st.id}')" aria-pressed="${f.status.includes(st.id)}" class="${seg(f.status.includes(st.id))} flex items-center gap-1.5"><span class="h-2 w-2 rounded-full ${st.dot} ${f.status.includes(st.id) ? 'ring-2 ring-white/70' : ''}"></span>${st.label}</button>`).join('')}
+            </div>
+            <p class="mt-1.5 text-[10px] text-muted">Standaard verbergen we defecte automaten.</p></section>
+
+          <section><h3 class="label">Verdiep</h3>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="App.setFilter('floor','all')" aria-pressed="${f.floor === 'all'}" class="${seg(f.floor === 'all')}">Alle verdiepen</button>
+              ${campus.floors.map((fl) => `<button onclick="App.setFilter('floor',${fl.id})" aria-pressed="${f.floor === fl.id}" class="${seg(f.floor === fl.id)}">${esc(fl.name)}</button>`).join('')}
+            </div></section>
+        </div>
+        <div class="sticky bottom-0 -mx-4 mt-5 grid grid-cols-[auto_1fr] gap-2 border-t border-line bg-card px-4 pt-3">
+          <button onclick="App.resetFilters()" class="btn-ghost px-4 py-2.5 text-xs">Wis filters</button>
+          <button onclick="App.closeSheet()" class="btn-primary py-2.5 text-xs">Toon ${count} ${count === 1 ? 'automaat' : 'automaten'}</button>
+        </div>`;
+    },
+
     reserve(s) {
       const m = V.get.machine(s.machineId); const sl = m.slots.find((x) => x.code === s.slot); const p = V.get.product(sl.productId);
       const a = V.derive.available(m, sl);
+      const max = V.CONFIG.maxActiveReservations;
+      const used = V.get.state().reservations.filter((r) => r.userId === user().id && r.status === 'actief').length;
+      const full = used >= max;
       return `${sheetHeader('Product reserveren', `We leggen het ${V.util.duration(V.CONFIG.reservationMinutes)} voor je opzij.`)}
         <div class="flex items-center gap-3 rounded-2xl border border-line bg-sub p-3">
           <div class="flex h-14 w-14 items-center justify-center rounded-xl bg-card text-3xl">${p.icon}</div>
@@ -655,7 +722,8 @@
             <input type="radio" name="pay" value="now" class="accent-brand-500"><span class="text-xs"><b>Nu online betalen</b> <span class="badge border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400">demo</span><br><span class="text-muted">Code intikken en het product valt meteen. Niet opgehaald? Terugbetaling.</span></span></label>
         </fieldset>
         <p class="mt-3 flex gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-300"><i class="fa-solid fa-circle-info mt-0.5"></i><span>Het product wordt voor jou opzijgelegd. Van gedachten veranderd? <b>Annuleren is gratis tijdens de eerste ${V.CONFIG.freeCancelMinutes} minuten.</b> Daarna, of als je het niet ophaalt binnen ${V.util.duration(V.CONFIG.reservationMinutes)}, betaal je ${euro(V.CONFIG.cancelFee)}.</span></p>
-        <button ${a > 0 ? '' : 'disabled'} onclick="App.confirmReserve('${m.id}', '${sl.code}')" class="btn-primary mt-4 w-full py-3 text-sm"><i class="fa-solid fa-bookmark"></i> Reserveer voor ${euro(p.price)}</button>
+        <p class="mt-3 text-center text-[11px] font-semibold ${full ? 'text-rose-500' : 'text-muted'}">${full ? `Je hebt al ${max} producten gereserveerd. Haal er eerst een op of annuleer er een.` : `Reservatie ${used + 1} van max. ${max} (over alle automaten)`}</p>
+        <button ${a > 0 && !full ? '' : 'disabled'} onclick="App.confirmReserve('${m.id}', '${sl.code}')" class="btn-primary mt-2 w-full py-3 text-sm"><i class="fa-solid fa-bookmark"></i> Reserveer voor ${euro(p.price)}</button>
         <button onclick="App.openSheet('machine', { id: '${m.id}' })" class="mt-2 w-full py-2 text-xs font-semibold text-muted">Terug naar automaat</button>`;
     },
 
@@ -897,8 +965,20 @@
     setCampus(id) { ui.campusId = id; ui.mapFloor = null; ui.floor = 'all'; ui.selectedPin = null; writePref(PREF.campus, id); renderTab(); U.toast(V.get.campus(id).name, 'info'); },
     setQuery(q) { ui.query = q; ui.selectedPin = null; const i = $('#searchInput'); if (i) i.value = q; renderDiscoverBody(); },
     clearSearch() { ui.query = ''; ui.tags = []; ui.selectedPin = null; const i = $('#searchInput'); if (i) i.value = ''; renderDiscoverBody(); },
-    setType(t) { ui.type = t; ui.selectedPin = null; renderDiscoverBody(); },
-    toggleWorking() { ui.onlyWorking = !ui.onlyWorking; renderDiscoverBody(); },
+    /** Filter wijzigen (vanuit het paneel of een chip). status: id om aan/uit te zetten, of null = standaard */
+    setFilter(key, value) {
+      const f = ui.filters;
+      if (key === 'status') {
+        if (value === null) f.status = [...DEFAULT_STATUS];
+        else if (f.status.includes(value)) { if (f.status.length > 1) f.status = f.status.filter((x) => x !== value); }
+        else f.status = [...f.status, value];
+      } else f[key] = value;
+      if (key === 'floor' && value !== 'all') ui.mapFloor = value;
+      ui.selectedPin = null;
+      renderDiscoverBody();
+      if (ui.sheet && ui.sheet.kind === 'filters') { const sc = document.querySelector('[role="dialog"]'); const top = sc ? sc.scrollTop : 0; renderSheet(); const sc2 = document.querySelector('[role="dialog"]'); if (sc2) { sc2.classList.remove('sheet-up'); sc2.parentElement.classList.remove('fade-in'); sc2.scrollTop = top; } }
+    },
+    resetFilters() { ui.filters = { type: 'all', favOnly: false, status: [...DEFAULT_STATUS], floor: 'all' }; App.setFilter('type', 'all'); },
     toggleUnavailable() { ui.showUnavailable = !ui.showUnavailable; renderDiscoverBody(); },
     setView(v) { ui.view = v; writePref(PREF.view, v); renderDiscoverBody(); },
     showOnMap(id) {

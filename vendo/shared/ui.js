@@ -108,10 +108,21 @@
     applyTheme(t);
     return t;
   }
+  /** Icoon voor de themaknop: zon in donker thema (= naar licht), maan in licht thema */
+  function themeIconClass() {
+    return document.documentElement.classList.contains('theme-dark') ? 'fa-solid fa-sun text-xs text-amber-500' : 'fa-solid fa-moon text-xs text-slate-600';
+  }
+  /** Ronde themaknop, gelijk in app en dashboard */
+  function themeButton(onclick) {
+    return `<button onclick="${onclick}" aria-label="Wissel tussen licht en donker thema" title="Licht / donker" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-sub transition-colors hover:border-brand-500/60"><i data-theme-icon class="${themeIconClass()}"></i></button>`;
+  }
+  function updateThemeIcons() { document.querySelectorAll('[data-theme-icon]').forEach((i) => { i.className = themeIconClass(); }); }
+
   function toggleTheme(key) {
     const next = document.documentElement.classList.contains('theme-dark') ? 'light' : 'dark';
     try { localStorage.setItem(key, next); } catch (e) { /* noop */ }
     applyTheme(next);
+    updateThemeIcons();
     return next;
   }
 
@@ -220,5 +231,5 @@
     }
   }
 
-  global.VendoUI = { tone, badge, fillBar, fillColor, toast, createNotificationWatcher, sysSupported, sysEnabled, enableSystemNotifications, disableSystemNotifications, initTheme, toggleTheme, applyTheme, logo, logoSvg, renderFloorplan };
+  global.VendoUI = { tone, badge, fillBar, fillColor, toast, themeButton, updateThemeIcons, createNotificationWatcher, sysSupported, sysEnabled, enableSystemNotifications, disableSystemNotifications, initTheme, toggleTheme, applyTheme, logo, logoSvg, renderFloorplan };
 })(window);

@@ -82,7 +82,7 @@ Tip: maak de app smal met de gsm-weergave van de browser (F12 en dan Ctrl+Shift+
 **In de app (als student):**
 1. Bovenaan staan je **favorieten**, met hoeveel er nog beschikbaar zijn. Voeg er een toe met ☆ in de inhoud van een automaat.
 2. Zoek bijvoorbeeld "red bull". Je ziet welke automaten het op voorraad hebben, de dichtstbijzijnde eerst.
-3. Klik bij een automaat op **Op kaart**, of kies bovenaan **Kaart** en wissel tussen gelijkvloers en verdiep 1 tot 5. Tik op een lege plek om je eigen locatie te zetten. Met de schakelaar **Enkel werkende** verberg of toon je defecte automaten.
+3. Klik bij een automaat op **Op kaart**, of kies bovenaan **Kaart** en wissel tussen gelijkvloers en verdiep 1 tot 5. Tik op een lege plek om je eigen locatie te zetten. Via de knop **Filters** (naast de zoekbalk) kies je categorie, alleen automaten met je favorieten, de status (standaard zonder defecte) en het verdiep.
 4. Open een automaat en **reserveer** een product. Het blijft 8 uur opzij en je krijgt een ophaalcode.
 5. Bij **Reservaties** kan je het product **ophalen** (de code intikken gebeurt gesimuleerd) of **annuleren** (gratis in de eerste 15 minuten, daarna € 0,50).
 6. **Meld een storing** of **stel een product voor** bij Ideeën.
@@ -102,7 +102,7 @@ Tip: maak de app smal met de gsm-weergave van de browser (F12 en dan Ctrl+Shift+
 | automaten toevoegen of verplaatsen op de kaart | in het dashboard: **Kaart → Verplaatsen / Automaat toevoegen** |
 | die posities bewaren als standaard-demodata | in het dashboard: **Kaart → Bewaar als demodata** → download en vervang `vendo/shared/demo-machines.js` (zie hieronder) |
 | producten of prijzen aanpassen | `vendo/shared/store.js` → `const products` (of via het dashboard) |
-| regels aanpassen (8 uur, € 0,50, 15 min gratis annuleren, max. 2 reservaties…) | `vendo/shared/store.js` → `CONFIG` bovenaan |
+| regels aanpassen (8 uur, € 0,50, 15 min gratis annuleren, max. 3 reservaties…) | `vendo/shared/store.js` → `CONFIG` bovenaan |
 | demo-gebruikers, meldingen of ideeën aanpassen | `vendo/shared/store.js` → `users`, `reports`, `suggestions` |
 | schermen van de app | `vendo/app/app.js` |
 | schermen van het dashboard | `vendo/dashboard/dashboard.js` |

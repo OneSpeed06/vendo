@@ -158,7 +158,7 @@
                 ${S().campuses.map((cp) => `<option value="${cp.id}" ${ui.campus === cp.id ? 'selected' : ''}>${esc(cp.name)}</option>`).join('')}
               </select>`}
               ${bellButton(u)}
-              <button onclick="Dash.toggleTheme()" class="btn-ghost h-9 w-9" aria-label="Wissel thema"><i class="fa-solid fa-circle-half-stroke text-amber-500"></i></button>
+              ${U.themeButton('Dash.toggleTheme()')}
               <div class="hidden items-center gap-2 rounded-xl border border-line bg-card py-1 pl-1 pr-2 sm:flex">
                 <div class="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-brand-500 to-amber-500 text-[11px] font-extrabold text-white">${esc(u.name.split(' ').map((w) => w[0]).join('').slice(0, 2))}</div>
                 <div class="leading-tight"><p class="text-xs font-bold">${esc(u.name)}</p><p class="text-[10px] text-muted">${V.ROLES[u.role].label}</p></div>

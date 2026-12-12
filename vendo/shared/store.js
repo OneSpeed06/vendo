@@ -24,7 +24,7 @@
     reservationMinutes: 8 * 60, // hoe lang een reservatie geldig blijft (8 uur)
     cancelFee: 50,            // annulatiekost in cent (product werd opzijgelegd)
     freeCancelMinutes: 15,    // binnen deze tijd na reserveren is annuleren gratis
-    maxActiveReservations: 2, // per gebruiker tegelijk
+    maxActiveReservations: 3, // per gebruiker tegelijk, over alle automaten samen
     lowFillPercent: 30,       // onder deze vulgraad = "bijna leeg"
     lowSlotQty: 2,            // vak met <= 2 stuks = "bijna op"
     metersPerMapPercent: 0.8, // schaal van de plattegrond (1% ≈ 0.8 m)
@@ -480,7 +480,7 @@
     if (!slot) return { ok: false, error: 'Vak niet gevonden.' };
     if (available(m, slot) <= 0) return { ok: false, error: 'Net uitverkocht of al gereserveerd door iemand anders.' };
     const mine = state.reservations.filter((r) => r.userId === userId && r.status === 'actief');
-    if (mine.length >= CONFIG.maxActiveReservations) return { ok: false, error: `Je kan maximaal ${CONFIG.maxActiveReservations} reservaties tegelijk hebben.` };
+    if (mine.length >= CONFIG.maxActiveReservations) return { ok: false, error: `Je hebt al ${CONFIG.maxActiveReservations} producten gereserveerd. Haal er eerst een op of annuleer er een (max. ${CONFIG.maxActiveReservations} tegelijk, over alle automaten).` };
     const product = get.product(slot.productId);
     const now = Date.now();
     let code;
