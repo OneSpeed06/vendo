@@ -25,7 +25,7 @@
     mapFloor: null,                           // verdiep dat op de kaart staat
     tags: [],                                 // dieetfilters
     // Filters (paneel 'Filters'): standaard alles behalve defecte automaten
-    filters: { type: 'all', favOnly: false, status: ['ok', 'gemeld'], floor: 'all' },
+    filters: { type: 'all', favOnly: false, status: ['ok', 'gemeld'], floors: [] }, // floors: [] = alle verdiepen
     query: '',
     selectedPin: null,
     showUnavailable: false,
@@ -232,14 +232,20 @@
     if (!typeMatches(r.m)) return false;
     if (!f.status.includes(r.st.key)) return false;
     if (f.favOnly && !hasFavoriteInStock(r.m)) return false;
-    if (!ignoreFloor && f.floor !== 'all' && r.m.floor !== f.floor) return false;
+    if (!ignoreFloor && f.floors.length && !f.floors.includes(r.m.floor)) return false;
     return true;
   }
+  /** Verdiepen die op de kaart gekozen kunnen worden: enkel de gefilterde, of alle als er geen filter is */
+  function mapFloors(campus) {
+    const sel = ui.filters.floors;
+    return sel.length ? campus.floors.filter((fl) => sel.includes(fl.id)) : campus.floors;
+  }
+
   /** Aantal filters dat afwijkt van de standaard (voor het bolletje op de knop) */
   function activeFilterCount() {
     const f = ui.filters;
     const statusChanged = f.status.length !== DEFAULT_STATUS.length || !DEFAULT_STATUS.every((x) => f.status.includes(x));
-    return (f.type !== 'all') + f.favOnly + (f.floor !== 'all') + statusChanged;
+    return (f.type !== 'all') + f.favOnly + (f.floors.length > 0) + statusChanged;
   }
 
   function computeRows() {
@@ -268,8 +274,8 @@
     const f = ui.filters, chips = [];
     if (f.type !== 'all') { const t = TYPE_FILTERS.find((x) => x.id === f.type); chips.push([`${t.icon} ${t.label}`, "App.setFilter('type','all')"]); }
     if (f.favOnly) chips.push(['⭐ Mijn favorieten', "App.setFilter('favOnly',false)"]);
-    if (f.floor !== 'all') chips.push([`<i class="fa-solid fa-layer-group"></i> ${esc(V.get.floorName(ui.campusId, f.floor))}`, "App.setFilter('floor','all')"]);
-    if (activeFilterCount() > chips.length) chips.push([f.status.length === STATUS_FILTERS.length ? 'Ook defecte' : `Status: ${f.status.map((x) => STATUS_FILTERS.find((y) => y.id === x).label.toLowerCase()).join(', ')}`, "App.setFilter('status',null)"]);
+    f.floors.forEach((id) => chips.push([`<i class="fa-solid fa-layer-group"></i> ${esc(V.get.floorName(ui.campusId, id))}`, `App.setFilter('floor',${id})`]));
+    if (f.status.length !== DEFAULT_STATUS.length || !DEFAULT_STATUS.every((x) => f.status.includes(x))) chips.push([f.status.length === STATUS_FILTERS.length ? 'Ook defecte' : `Status: ${f.status.map((x) => STATUS_FILTERS.find((y) => y.id === x).label.toLowerCase()).join(', ')}`, "App.setFilter('status',null)"]);
     $('#discoverControls').innerHTML = chips.length ? `
       <div class="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
         ${chips.map(([label, action]) => `<button onclick="${action}" class="chip chip-active py-1 pl-2.5 pr-2 text-[10px]" aria-label="Verwijder filter ${label.replace(/<[^>]+>/g, '')}">${label}<i class="fa-solid fa-xmark ml-1 opacity-80"></i></button>`).join('')}
@@ -390,7 +396,10 @@
   }
 
   function renderMapView(body, rows, searching, pos, campus) {
-    if (ui.mapFloor === null || !campus.floors.some((f) => f.id === ui.mapFloor)) ui.mapFloor = pos.floor;
+    const floors = mapFloors(campus);
+    if (ui.mapFloor === null || !floors.some((f) => f.id === ui.mapFloor)) {
+      ui.mapFloor = floors.some((f) => f.id === pos.floor) ? pos.floor : floors[0].id;
+    }
     const isHit = (r) => passFilters(r, { ignoreFloor: true }) && (!searching || (r.st.usable && r.inStock.length > 0));
     const floorRows = rows.filter((r) => r.m.floor === ui.mapFloor);
     const dim = new Set(floorRows.filter((r) => !isHit(r)).map((r) => r.m.id));
@@ -399,7 +408,7 @@
 
     body.innerHTML = `
       <div class="no-scrollbar mb-2 flex items-center gap-1.5 overflow-x-auto">
-        ${campus.floors.map((f) => `<button class="chip px-2.5 py-1 text-[10px] ${ui.mapFloor === f.id ? 'chip-active' : ''}" onclick="App.setMapFloor(${f.id})">
+        ${floors.map((f) => `<button class="chip px-2.5 py-1 text-[10px] ${ui.mapFloor === f.id ? 'chip-active' : ''}" onclick="App.setMapFloor(${f.id})">
           ${f.id === pos.floor ? '<i class="fa-solid fa-location-crosshairs"></i>' : ''} ${esc(f.name)}
           <span class="ml-0.5 rounded-full ${ui.mapFloor === f.id ? 'bg-white/25' : 'bg-line'} px-1.5 text-[9px]">${counts[f.id] || 0}</span></button>`).join('')}
       </div>
@@ -689,10 +698,10 @@
             </div>
             <p class="mt-1.5 text-[10px] text-muted">Standaard verbergen we defecte automaten.</p></section>
 
-          <section><h3 class="label">Verdiep</h3>
+          <section><h3 class="label">Verdiep <span class="normal-case tracking-normal font-normal">(één of meer; de kaart toont enkel deze verdiepen)</span></h3>
             <div class="flex flex-wrap gap-2">
-              <button onclick="App.setFilter('floor','all')" aria-pressed="${f.floor === 'all'}" class="${seg(f.floor === 'all')}">Alle verdiepen</button>
-              ${campus.floors.map((fl) => `<button onclick="App.setFilter('floor',${fl.id})" aria-pressed="${f.floor === fl.id}" class="${seg(f.floor === fl.id)}">${esc(fl.name)}</button>`).join('')}
+              <button onclick="App.setFilter('floor','all')" aria-pressed="${!f.floors.length}" class="${seg(!f.floors.length)}">Alle verdiepen</button>
+              ${campus.floors.map((fl) => `<button onclick="App.setFilter('floor',${fl.id})" aria-pressed="${f.floors.includes(fl.id)}" class="${seg(f.floors.includes(fl.id))}">${esc(fl.name)}</button>`).join('')}
             </div></section>
         </div>
         <div class="sticky bottom-0 -mx-4 mt-5 grid grid-cols-[auto_1fr] gap-2 border-t border-line bg-card px-4 pt-3">
@@ -972,13 +981,17 @@
         if (value === null) f.status = [...DEFAULT_STATUS];
         else if (f.status.includes(value)) { if (f.status.length > 1) f.status = f.status.filter((x) => x !== value); }
         else f.status = [...f.status, value];
+      } else if (key === 'floor') {
+        // meerdere verdiepen mogelijk; 'all' = geen verdiepfilter (alle plattegronden)
+        if (value === 'all') f.floors = [];
+        else if (f.floors.includes(value)) f.floors = f.floors.filter((x) => x !== value);
+        else { f.floors = [...f.floors, value].sort((a, b) => a - b); ui.mapFloor = value; }
       } else f[key] = value;
-      if (key === 'floor' && value !== 'all') ui.mapFloor = value;
       ui.selectedPin = null;
       renderDiscoverBody();
       if (ui.sheet && ui.sheet.kind === 'filters') { const sc = document.querySelector('[role="dialog"]'); const top = sc ? sc.scrollTop : 0; renderSheet(); const sc2 = document.querySelector('[role="dialog"]'); if (sc2) { sc2.classList.remove('sheet-up'); sc2.parentElement.classList.remove('fade-in'); sc2.scrollTop = top; } }
     },
-    resetFilters() { ui.filters = { type: 'all', favOnly: false, status: [...DEFAULT_STATUS], floor: 'all' }; App.setFilter('type', 'all'); },
+    resetFilters() { ui.filters = { type: 'all', favOnly: false, status: [...DEFAULT_STATUS], floors: [] }; App.setFilter('type', 'all'); },
     toggleUnavailable() { ui.showUnavailable = !ui.showUnavailable; renderDiscoverBody(); },
     setView(v) { ui.view = v; writePref(PREF.view, v); renderDiscoverBody(); },
     showOnMap(id) {

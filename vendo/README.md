@@ -47,7 +47,7 @@ Zet de map online, bijvoorbeeld met GitHub Pages (Settings → Pages → branch 
 **App (studenten & personeel)**
 - **Favorieten:** markeer producten met ☆. Ze staan bovenaan bij Ontdek, samen met hoeveel er nog beschikbaar zijn op de campus.
 - Zoeken op product of categorie (bv. "red bull", "chips", "koffie"). Je ziet direct welke automaten het **op voorraad** hebben, de dichtstbijzijnde eerst.
-- **Filters** (knop naast de zoekbalk): categorie (drank, snacks, warm), alleen automaten met je favorieten op voorraad, status (werkt / storing gemeld / defect; standaard zonder defecte) en verdiep. Actieve filters staan als chips onder de zoekbalk.
+- **Filters** (knop naast de zoekbalk): categorie (drank, snacks, warm), alleen automaten met je favorieten op voorraad, status (werkt / storing gemeld / defect; standaard zonder defecte) en één of meer verdiepen. Kies je verdiepen, dan toont de kaart enkel die plattegronden; kies je er geen, dan alle. Actieve filters staan als chips onder de zoekbalk.
 - Knop **Op kaart** bij elke automaat: springt naar het juiste verdiep en duidt de automaat aan.
 - **Dichtstbij:** je stelt je eigen locatie in (verdiep + plek op de kaart). De app schat dan de loopafstand ("1 verdiep hoger · ~40 m · 1 min").
 - **Kaart** per verdiep met pins in een statuskleur: werkt, bijna leeg, storing gemeld of defect.
